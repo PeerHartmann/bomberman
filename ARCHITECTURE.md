@@ -1,0 +1,95 @@
+# Architektur: Bomberman mit Handy-Controllern
+
+Ein Bomberman-artiges Multiplayer-Spiel für 2–4 Spieler. Das Spiel läuft auf einem gemeinsamen Bildschirm, gesteuert wird per Handy-Browser. Es gibt keine App-Installation und keinen Account: Das Handy scannt einen QR-Code und öffnet die Controller-Seite.
+
+## Ziele und Rahmenbedingungen
+
+- Möglichst niedrige Einstiegshürde: ausschließlich Browser, kein Install, kein Login.
+- 2–4 Spieler, Echtzeit-Gameplay auf einem Bildschirm.
+- Gitterbasiertes Spielfeld (Bomben, zerstörbare Blöcke).
+
+## Getroffene Entscheidungen
+
+| Bereich | Entscheidung | Begründung |
+|---|---|---|
+| Transport | WebSocket-Server als Relay und Spiel-Autorität | Robust, einfach zu debuggen, funktioniert in jedem WLAN und Mobilfunknetz |
+| Sprache | TypeScript überall | Typsicherheit, die API ist im Backend definiert |
+| Server | Node.js mit `ws` | Schlank, wenig Abhängigkeiten |
+| Frontends | Vite | Schneller Dev-Server, einfacher Build |
+| Rendering | Canvas 2D | Reicht für ein Gitter-Spiel, keine Engine nötig |
+
+## Komponenten
+
+```
+ Handy 1..4 (Controller)  --WS-->  Server (Node)  <--WS--  Bildschirm (Display)
+   Touch-Eingabe                   Räume + Game Loop        Rendering, Lobby, QR
+```
+
+1. **Game-Paket** (Browser am Bildschirm/TV)
+   - Lobby (erstellt Raum, zeigt QR-Code und Raumcode) und eigentliches Spiel.
+   - Reiner Renderer, enthält keine Spiellogik.
+   - Spricht ausschließlich die API des Backends.
+
+2. **Controller-Paket** (Handy-Webseite, mobile-first)
+   - Beitritt über QR-URL `/c/<ROOMCODE>`.
+   - Name und Farbe wählen, D-Pad (oder Joystick) und Bombenknopf.
+   - Wake Lock gegen Display-Abschaltung.
+   - Sendet Eingaben (Intents) und Verwaltungsnachrichten (Join, Session-Token), empfängt nur Verwaltungsnachrichten.
+   - Erhält keinen Spielzustand und keine Spielevents. Vibration ist daher in Schritt 1 nicht vorgesehen.
+
+3. **Backend-Paket** (Node + `ws`)
+   - Definiert die API, an die sich Controller und Game-Paket halten.
+   - Hält den gesamten Spielzustand im Speicher, pro Raum in einer `Map<roomCode, Room>`. Keine Datenbank nötig.
+   - Verwaltet Räume, Spieler-Slots und Session-Tokens.
+   - Führt die **autoritative Simulation** mit festem Tick (20 Hz) aus. Der Tick verarbeitet alle Zustandsänderungen, auch die ohne Eingabe (Bomben-Timer, Explosionen, Rundenzeit).
+   - Eingaben werden zwischen den Ticks gesammelt. Pro Spieler gilt die letzte Richtung, Bomben werden in einer Warteschlange gehalten.
+   - Nach jedem Tick wird an den Display gesendet, sofern sich etwas geändert hat (Dirty-Flag).
+   - Einmalige Ereignisse (Explosion, Spieler getroffen) gehen als separate Events nur an den Display.
+
+
+## Designentscheidungen
+
+- **Server-autoritativ.** Handys senden Intents (`{dir}`, `{bomb}`), keine Positionen. Der Server simuliert das Spiel und verhindert Cheating und Desync. Da das Spiel gitterbasiert ist, ist keine Client-Side-Prediction nötig. Der Display interpoliert zwischen Snapshots.
+- **Kein Push nur auf Eingabe.** Der Zustand ändert sich auch ohne Eingabe, daher läuft der Tick immer. Die Latenz durch das Warten auf den Tick liegt bei maximal 50 ms.
+- **Räume.** Vierstelliger Raumcode plus QR-Code. Der Display ist der Host.
+- **Reconnect.** Der Server vergibt beim Join ein Session-Token, der Controller speichert es in `localStorage`. Handy-Browser werden oft gewechselt oder gesperrt, daher muss ein Wiederbeitritt möglich sein.
+- **Verwaltungsnachrichten in beide Richtungen.** Join-Bestätigung, Slot-Zuweisung, Session-Token, Fehler (falscher Raumcode, voller Raum). Spielzustand und Spielevents gehen nie an Controller. Diese Trennung wird im Shared-Paket typisiert.
+- **Latenz.** Eingaben als kompakte Nachrichten, nur bei Änderung senden. Ziel: unter 100 ms.
+- **Disconnects.** Rejoin über Token. Bricht der Display ab, wird der Raum nach einem Timeout beendet.
+- **HTTPS ist Pflicht.** Wake Lock, Vibration und Sicherheit erfordern TLS. Hosting z. B. auf Fly.io oder Render. Zum lokalen Testen am Handy: Vite plus Tunnel (z. B. cloudflared).
+- **Ein Deployment.** Der Server liefert beide Frontends statisch aus (`/` für den Display, `/c/:code` für den Controller) und stellt den WebSocket-Endpunkt bereit.
+
+## Geplante Projektstruktur
+
+npm-Workspaces-Monorepo mit drei Paketen:
+
+```
+packages/backend      Node, ws, API, Räume, Spielregeln, Game Loop
+packages/game         Vite, Lobby, Canvas-Renderer, QR (Display)
+packages/controller   Vite, Touch-UI
+```
+
+Abhängigkeitsregeln:
+- `backend` hängt von keinem der anderen Pakete ab.
+- `game` und `controller` sprechen nur die API des Backends. Sie importieren keinen Code voneinander und nichts aus dem Backend.
+- Spielregeln leben ausschließlich im Backend. Der Game-Client rendert nur, was er vom Backend bekommt.
+
+## Meilensteine
+
+1. **Skelett.** Monorepo, Server mit Räumen, Display zeigt QR-Code, Handy tritt bei, Eingaben erscheinen am Display. Transportweg und Latenz werden gemessen.
+2. **Spielkern.** Karte, Bewegung, Bomben, Explosionen, zerstörbare Blöcke in `shared`, Server-Tick.
+3. **Spielablauf.** Lobby, Runden, Tod und Sieg, Punktestand, Reconnect.
+4. **Polish.** Grafik, Sound, Power-ups, Controller-UX, Deployment.
+
+## Offene Punkte
+
+- Joystick oder D-Pad: Entscheidung am echten Gerät testen.
+- Sound nur am Display. Browser verlangen einen Klick vor dem Abspielen (Autoplay-Policy).
+- Skalierung ist kein Thema (wenige Räume), ein Server-Prozess genügt.
+
+## Verifikation (Meilenstein 1)
+
+- `npm run dev` starten, Display öffnen, QR-Code mit einem echten Handy scannen (über Tunnel oder LAN-IP).
+- Eingaben erscheinen am Display, auch mit 4 Handys parallel.
+- Handy sperren und wieder entsperren: Reconnect funktioniert.
+- Simulation in `shared` mit Vitest testen.
