@@ -61,18 +61,23 @@ Ein Bomberman-artiges Multiplayer-Spiel für 2–4 Spieler. Das Spiel läuft auf
 
 ## Geplante Projektstruktur
 
-npm-Workspaces-Monorepo mit drei Paketen:
+npm-Workspaces-Monorepo mit drei Produktpaketen und einem Entwicklungswerkzeug:
 
 ```
-packages/backend      Node, ws, API, Räume, Spielregeln, Game Loop
-packages/game         Vite, Lobby, Canvas-Renderer, QR (Display)
-packages/controller   Vite, Touch-UI
+packages/backend      Produkt: Node, ws, API, Räume, Spielregeln, Game Loop
+packages/game         Produkt: Vite, Lobby, Canvas-Renderer, QR (Display)
+packages/controller   Produkt: Vite, Touch-UI
+packages/workflow     Entwicklungswerkzeug: Vorgehensmodell und Workflow-Engine
 ```
 
-Abhängigkeitsregeln:
-- `backend` hängt von keinem der anderen Pakete ab.
+Abhängigkeitsregeln für die Produktpakete:
+- `backend` hängt von keinem anderen Paket ab.
 - `game` und `controller` sprechen nur die API des Backends. Sie importieren keinen Code voneinander und nichts aus dem Backend.
 - Spielregeln leben ausschließlich im Backend. Der Game-Client rendert nur, was er vom Backend bekommt.
+
+Abhängigkeitsregeln für das Workflow-Paket:
+- `workflow` hat mit dem Produkt nichts zu tun und hängt von keinem Produktpaket ab.
+- Kein Produktpaket importiert `workflow`.
 
 ## Meilensteine
 
