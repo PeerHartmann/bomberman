@@ -31,7 +31,7 @@ Ein Bomberman-artiges Multiplayer-Spiel für 2–4 Spieler. Das Spiel läuft auf
    - Spricht ausschließlich die API des Backends.
 
 2. **Controller-Paket** (Handy-Webseite, mobile-first)
-   - Beitritt über QR-URL `/c/<ROOMCODE>`.
+   - Beitritt über QR-URL `/controller/#<ROOMCODE>`, eine statische SPA (siehe `packages/controller/ARCHITECTURE.md`).
    - Name und Farbe wählen, D-Pad (oder Joystick) und Bombenknopf.
    - Wake Lock gegen Display-Abschaltung.
    - Sendet Eingaben (Intents) und Verwaltungsnachrichten (Join, Session-Token), empfängt nur Verwaltungsnachrichten.
@@ -57,7 +57,7 @@ Ein Bomberman-artiges Multiplayer-Spiel für 2–4 Spieler. Das Spiel läuft auf
 - **Latenz.** Eingaben als kompakte Nachrichten, nur bei Änderung senden. Ziel: unter 100 ms.
 - **Disconnects.** Rejoin über Token. Bricht der Display ab, wird der Raum nach einem Timeout beendet.
 - **HTTPS ist Pflicht.** Wake Lock, Vibration und Sicherheit erfordern TLS. Hosting z. B. auf Fly.io oder Render. Zum lokalen Testen am Handy: Vite plus Tunnel (z. B. cloudflared).
-- **Ein Deployment.** Der Server liefert beide Frontends statisch aus (`/` für den Display, `/c/:code` für den Controller) und stellt den WebSocket-Endpunkt bereit.
+- **Ein Deployment.** Der Backend-Server liefert die gebauten Frontends statisch aus (`/` für das Game-Paket, `/controller/` für den Controller) und stellt den WebSocket-Endpunkt bereit.
 
 ## Geplante Projektstruktur
 
