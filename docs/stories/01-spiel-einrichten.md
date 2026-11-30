@@ -21,3 +21,9 @@ pakete: [backend, game]
 
 - Welche Items gibt es in Schritt 1?
 - Gibt es für die Level-Auswahl eine Vorschau?
+
+## Workflow
+
+- [ ] spezifikation: wartet auf Freigabe
+- [ ] test: offen
+- [ ] implementierung: offen

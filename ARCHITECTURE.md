@@ -25,8 +25,9 @@ Ein Bomberman-artiges Multiplayer-Spiel für 2–4 Spieler. Das Spiel läuft auf
    Touch-Eingabe                   Räume + Game Loop        Rendering, Lobby, QR
 ```
 
-1. **Game-Paket** (Browser am Bildschirm/TV)
-   - Lobby (erstellt Raum, zeigt QR-Code und Raumcode) und eigentliches Spiel.
+1. **Game-Paket** (Browser am Bildschirm/TV, siehe `packages/game/ARCHITECTURE.md`)
+   - Einrichtung (Level, Anzahl und Arten der Items), Lobby (zeigt QR-Code und Raumcode) und eigentliches Spiel.
+   - Die Einrichtung ist die erste Ansicht. „Weiter“ legt den Raum mit den gewählten Einstellungen an.
    - Reiner Renderer, enthält keine Spiellogik.
    - Spricht ausschließlich die API des Backends.
 
@@ -37,10 +38,11 @@ Ein Bomberman-artiges Multiplayer-Spiel für 2–4 Spieler. Das Spiel läuft auf
    - Sendet Eingaben (Intents) und Verwaltungsnachrichten (Join, Session-Token), empfängt nur Verwaltungsnachrichten.
    - Erhält keinen Spielzustand und keine Spielevents. Vibration ist daher in Schritt 1 nicht vorgesehen.
 
-3. **Backend-Paket** (Node + `ws`)
+3. **Backend-Paket** (Node + `ws`, siehe `packages/backend/ARCHITECTURE.md`)
    - Definiert die API, an die sich Controller und Game-Paket halten.
    - Hält den gesamten Spielzustand im Speicher, pro Raum in einer `Map<roomCode, Room>`. Keine Datenbank nötig.
-   - Verwaltet Räume, Spieler-Slots und Session-Tokens.
+   - Verwaltet Räume, Raum-Einstellungen, Spieler-Slots und Session-Tokens.
+   - Hält den Katalog der wählbaren Level und Item-Arten und validiert die Einstellungen.
    - Führt die **autoritative Simulation** mit festem Tick (20 Hz) aus. Der Tick verarbeitet alle Zustandsänderungen, auch die ohne Eingabe (Bomben-Timer, Explosionen, Rundenzeit).
    - Eingaben werden zwischen den Ticks gesammelt. Pro Spieler gilt die letzte Richtung, Bomben werden in einer Warteschlange gehalten.
    - Nach jedem Tick wird an den Display gesendet, sofern sich etwas geändert hat (Dirty-Flag).
@@ -52,6 +54,7 @@ Ein Bomberman-artiges Multiplayer-Spiel für 2–4 Spieler. Das Spiel läuft auf
 - **Server-autoritativ.** Handys senden Intents (`{dir}`, `{bomb}`), keine Positionen. Der Server simuliert das Spiel und verhindert Cheating und Desync. Da das Spiel gitterbasiert ist, ist keine Client-Side-Prediction nötig. Der Display interpoliert zwischen Snapshots.
 - **Kein Push nur auf Eingabe.** Der Zustand ändert sich auch ohne Eingabe, daher läuft der Tick immer. Die Latenz durch das Warten auf den Tick liegt bei maximal 50 ms.
 - **Räume.** Vierstelliger Raumcode plus QR-Code. Der Display ist der Host.
+- **Einstellungen im Backend.** Level, Anzahl und Arten der Items kommen aus dem Katalog des Backends. Der Display zeigt sie an und schickt sie beim Anlegen des Raums zurück. Validiert wird im Backend (Story 01, siehe `docs/specs/01-spiel-einrichten.md`).
 - **Reconnect.** Der Server vergibt beim Join ein Session-Token, der Controller speichert es in `localStorage`. Handy-Browser werden oft gewechselt oder gesperrt, daher muss ein Wiederbeitritt möglich sein.
 - **Verwaltungsnachrichten in beide Richtungen.** Join-Bestätigung, Slot-Zuweisung, Session-Token, Fehler (falscher Raumcode, voller Raum). Spielzustand und Spielevents gehen nie an Controller. Diese Trennung wird im Shared-Paket typisiert.
 - **Latenz.** Eingaben als kompakte Nachrichten, nur bei Änderung senden. Ziel: unter 100 ms.
