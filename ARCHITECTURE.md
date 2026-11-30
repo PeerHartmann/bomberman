@@ -17,6 +17,7 @@ Ein Bomberman-artiges Multiplayer-Spiel für 2–4 Spieler. Das Spiel läuft auf
 | Server | Node.js mit `ws` | Schlank, wenig Abhängigkeiten |
 | Frontends | Vite | Schneller Dev-Server, einfacher Build |
 | Rendering | Canvas 2D | Reicht für ein Gitter-Spiel, keine Engine nötig |
+| Betrieb lokal | Ein Container-Image mit Backend und Spieloberfläche, Start und Stop über Skripte mit Docker oder Podman | Keine Installation außer Docker oder Podman, ein Port, gleiche Pfade wie im Deployment (Story 05, `docs/specs/05-spiel-im-container-starten.md`) |
 
 ## Komponenten
 
@@ -47,6 +48,7 @@ Ein Bomberman-artiges Multiplayer-Spiel für 2–4 Spieler. Das Spiel läuft auf
    - Eingaben werden zwischen den Ticks gesammelt. Pro Spieler gilt die letzte Richtung, Bomben werden in einer Warteschlange gehalten.
    - Nach jedem Tick wird an den Display gesendet, sofern sich etwas geändert hat (Dirty-Flag).
    - Einmalige Ereignisse (Explosion, Spieler getroffen) gehen als separate Events nur an den Display.
+   - Liefert im Container die Spieloberfläche unter `/` aus und beantwortet `/health` (Story 05, siehe `packages/backend/ARCHITECTURE.md`).
 
 
 ## Designentscheidungen
@@ -61,7 +63,7 @@ Ein Bomberman-artiges Multiplayer-Spiel für 2–4 Spieler. Das Spiel läuft auf
 - **Latenz.** Eingaben als kompakte Nachrichten, nur bei Änderung senden. Ziel: unter 100 ms.
 - **Disconnects.** Rejoin über Token. Bricht der Display ab, wird der Raum nach einem Timeout beendet.
 - **HTTPS ist Pflicht.** Wake Lock, Vibration und Sicherheit erfordern TLS. Hosting z. B. auf Fly.io oder Render. Zum lokalen Testen am Handy: Vite plus Tunnel (z. B. cloudflared).
-- **Ein Deployment.** Der Backend-Server liefert die gebauten Frontends statisch aus (`/` für das Game-Paket, `/controller/` für den Controller) und stellt den WebSocket-Endpunkt bereit.
+- **Ein Deployment.** Der Backend-Server liefert die gebauten Frontends statisch aus (`/` für das Game-Paket, `/controller/` für den Controller) und stellt den WebSocket-Endpunkt bereit. Im lokalen Container laufen beide auf Port 8080. Der Controller ist dort noch nicht enthalten (Story 05, Abschnitt 7).
 
 ## Geplante Projektstruktur
 
@@ -74,6 +76,8 @@ packages/controller   Produkt: Vite, Touch-UI
 packages/workflow     Entwicklungswerkzeug: Vorgehensmodell und Workflow-Engine
 ```
 
+Außerdem liegt `container/` im Repo: Dockerfile und Skripte für Build, Start und Stop des lokalen Containers (Story 05). Es ist kein Workspace-Paket und kein Produktpaket.
+
 Abhängigkeitsregeln für die Produktpakete:
 - `backend` hängt von keinem anderen Paket ab.
 - `game` und `controller` sprechen nur die API des Backends. Sie importieren keinen Code voneinander und nichts aus dem Backend.
@@ -82,6 +86,38 @@ Abhängigkeitsregeln für die Produktpakete:
 Abhängigkeitsregeln für das Workflow-Paket:
 - `workflow` hat mit dem Produkt nichts zu tun und hängt von keinem Produktpaket ab.
 - Kein Produktpaket importiert `workflow`.
+
+## Lokaler Betrieb im Container (Story 05)
+
+Das Spiel läuft lokal in einem Container. Der Rechner braucht Docker oder Podman, sonst nichts. Node und npm sind nicht nötig.
+
+**Voraussetzungen** (Annahme, im Abnahmelauf zu bestätigen, siehe `docs/specs/05-spiel-im-container-starten.md`, Abschnitt 7):
+- Docker Engine ab 24.0 (auch über Docker Desktop) oder Podman ab 5.0. Auf macOS muss die Podman-Maschine laufen (`podman machine start`).
+- Bash.
+- Freier Port 8080.
+
+**Befehle** (aus dem Repo-Wurzelverzeichnis):
+
+| Zweck | Befehl | Ergebnis |
+|---|---|---|
+| Image bauen | `./container/build.sh` | Image `bomberman:local` ist vorhanden. |
+| Starten | `./container/start.sh` | Baut das Image neu (Cache nutzt unveränderte Schichten) und startet den Container. Gibt die Adressen aus, Exit 0. |
+| Stoppen | `./container/stop.sh` | Stoppt und entfernt den Container. |
+
+**Adressen** (fest, Port 8080):
+
+| Was | Adresse |
+|---|---|
+| Spieloberfläche | `http://localhost:8080/` |
+| Backend-Status | `http://localhost:8080/health` |
+| WebSocket des Backends | `ws://localhost:8080/ws` (technisch, nicht als Browser-Ziel gedacht) |
+| Controller | `http://localhost:8080/controller/`. In dieser Version nicht enthalten. |
+
+**Verhalten für Nutzer**
+- Der Spielzustand liegt nur im Speicher des Containers. Stopp und Start verwerfen ihn. Es müssen keine Dateien und Container von Hand gelöscht werden.
+- Die Engine wird automatisch gewählt: Docker, wenn es läuft, sonst Podman. Mit `BOMBERMAN_ENGINE=docker` oder `BOMBERMAN_ENGINE=podman` ist die Wahl festlegbar.
+- Bei Fehlern nennt die Ausgabe den Schritt. Der Exit-Code ist 1. Ist keine Engine gestartet, nennt die Meldung die Engine, die zu starten ist.
+- Der QR-Code der Lobby zeigt auf `localhost`. Ein Handy kann diese Adresse nicht erreichen (siehe `packages/game/ARCHITECTURE.md`, offene Punkte).
 
 ## Meilensteine
 

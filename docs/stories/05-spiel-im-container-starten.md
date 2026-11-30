@@ -34,6 +34,6 @@ Keine. Die Rolle ist auf „Entwickler oder Betreiber“ gesetzt, die Veröffent
 ## Workflow
 
 - [x] entwurf: freigegeben
-- [ ] spezifikation: offen
+- [x] spezifikation: freigegeben
 - [ ] test: offen
 - [ ] implementierung: offen

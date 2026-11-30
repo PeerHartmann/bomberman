@@ -4,8 +4,9 @@ Das Game-Paket ist die Ansicht am gemeinsamen Bildschirm (Browser am TV oder Mon
 
 ## 0. Auslieferung
 
-- Vite-Build, ausgeliefert vom Backend unter `/`.
-- Der Display-Client öffnet beim Start eine WebSocket-Verbindung zum Backend.
+- Vite-Build, ausgeliefert vom Backend unter `/`. Im lokalen Container liegt der Build im Image des Backends (Story 05).
+- Der Display-Client öffnet beim Start eine WebSocket-Verbindung zum Backend unter `/ws` auf derselben Adresse wie die Seite. Das Protokoll folgt der Seite: `ws:` bei `http:`, `wss:` bei `https:` (`logic/socket-url.ts`).
+- Die Entwicklung über Vite leitet `/ws` an das Backend weiter. Standard: `ws://localhost:8080`.
 
 ## 1. Abhängigkeiten und Grenzen
 
@@ -20,7 +21,7 @@ Das Game-Paket ist die Ansicht am gemeinsamen Bildschirm (Browser am TV oder Mon
 Drei Schichten mit einseitiger Abhängigkeit: `ui` → `logic` → `api`.
 
 - `api/`: WebSocket-Verbindung, Senden und Empfangen von Nachrichten, Validierung eingehender Nachrichten.
-- `logic/`: Entwurf der Einrichtung, Gating des Weiter-Buttons, Übergabe der Einstellungen an die Lobby, QR-URL (`buildJoinUrl(origin, roomCode)`). Ohne DOM.
+- `logic/`: Entwurf der Einrichtung, Gating des Weiter-Buttons, Übergabe der Einstellungen an die Lobby, QR-URL (`buildJoinUrl(origin, roomCode)`), WebSocket-Adresse (`buildSocketUrl(location)`). Ohne DOM.
 - `ui/`: Einrichtungs-Screen, Lobby und Spiel als Ansichten. Die Lobby bekommt den QR-Renderer als Funktion übergeben. Kennt keine WebSocket-Details.
 
 Tests mit Vitest. `logic/` ohne DOM. `ui/` mit jsdom und gemocktem API-Client.
@@ -41,6 +42,7 @@ Die Einrichtung ist die erste Ansicht nach dem Öffnen. Kein anderer Screen wird
 - „Weiter“ legt den Raum mit den gewählten Einstellungen an. Die Lobby erhält Raumcode und Einstellungen, sie sind unverändert.
 - Lehnt das Backend die Einstellungen ab, bleibt die Einrichtung sichtbar, die Auswahl bleibt erhalten und eine Meldung wird angezeigt.
 - Ist der Katalog nicht ladbar, zeigt die Einrichtung eine Meldung, „Weiter“ bleibt gesperrt.
+- Im lokalen Container ist die Einrichtung unter `http://localhost:8080/` erreichbar. Ist das Backend erreichbar, zeigt sie die Level ohne Fehlermeldung (Story 05, AK6).
 
 ### Verhalten der Lobby (für Nutzer, Story 02)
 

@@ -14,6 +14,21 @@ Endpunkt: `/ws` (Annahme). Alle Nachrichten sind JSON mit einem Feld `type`.
 
 Verwaltungsnachrichten gehen in beide Richtungen. Spielzustand und Spielevents gehen nur an den Display, nie an Controller.
 
+### HTTP-Endpunkte (Story 05)
+
+Neben dem WebSocket beantwortet der Server HTTP-Anfragen. Die Adressen sind fest (Port 8080 im Container).
+
+| Methode | Pfad | Antwort |
+|---|---|---|
+| `GET`, `HEAD` | `/health` | `200`, `application/json`: `{"service":"bomberman","status":"ok"}`. Das Feld `service` unterscheidet das Spiel von anderen Diensten auf demselben Port. |
+| `GET`, `HEAD` | `/` | `index.html` der Spieloberfläche. Nur wenn ein Verzeichnis für die Spieloberfläche konfiguriert ist (Abschnitt 7). |
+| `GET`, `HEAD` | `/<datei>` | Datei aus diesem Verzeichnis, Content-Type nach Dateiendung. |
+| andere Methoden | statische Pfade und `/health` | `405`. |
+| Upgrade | `/ws` | WebSocket, wie oben beschrieben. |
+| alle übrigen | | `404`. |
+
+Pfade außerhalb des Verzeichnisses werden nie beantwortet, auch nicht bei kodierten Trennzeichen oder `..`.
+
 ### Einrichtung (Story 01)
 
 **Display → Backend**
@@ -119,8 +134,37 @@ Reihenfolge der Prüfungen bei `room.join`: Form, Verbindungsrolle, Raum, Name, 
 - Integration (Vitest): echter Server auf freiem Port mit WebSocket-Client. Prüft Nachrichten und den Speicherzustand.
 - Die Testfixtures sind Testwerte und keine Produktwerte. Die Items in Schritt 1 sind offen.
 
+## 7. Auslieferung und Start (Story 05)
+
+**Konfiguration** (Umgebungsvariablen, nur für den Betrieb)
+- `PORT`: Port, Standard 8080. Ungültige Werte (keine ganze Zahl von 1 bis 65535) brechen den Start mit Fehlermeldung ab.
+- `HOST`: Schnittstelle, Standard alle Schnittstellen. Phones im selben Netz erreichen den Server so.
+- `GAME_DIST_DIR`: Verzeichnis mit der gebauten Spieloberfläche. Ohne Angabe liefert das Backend keine Spieloberfläche aus und antwortet unter `/` mit 404. Ist das Verzeichnis gesetzt, aber ohne `index.html`, bricht der Start ab.
+
+**Auslieferung**
+- Die Spieloberfläche liegt im Container unter `/`. Das Backend liefert sie aus. Die Spieloberfläche verbindet sich mit `/ws` auf derselben Adresse.
+- Der Controller hat in dieser Version keine Auslieferung (siehe Offene Punkte).
+
+**Lebenszyklus**
+- Bei `SIGTERM` oder `SIGINT` schließt das Backend den HTTP-Server und alle WebSocket-Verbindungen und beendet sich mit Exit 0. Ohne diesen Handler würde ein Container-Stopp nach dem Timeout hart beendet.
+- Der Raumzustand existiert nur im Speicher. Ein Neustart verwirft ihn. Das ist gewollt (Story 05, AK8).
+
+**Build**
+- Der Build erzeugt lauffähige JavaScript-Dateien. Der Typecheck erzeugt weiterhin keine Ausgabe.
+- Der Einstieg für den Betrieb nutzt den Produktkatalog. Dieser ist provisorisch (Story 01, offene Frage).
+
+**Architekturregeln**
+- Die HTTP-Auslieferung liegt im selben Modul wie der WebSocket-Endpunkt. Sie kennt weder Spielregeln noch Raumzustand.
+- Keine neue Abhängigkeit. Die Auslieferung nutzt nur Node-Module und `ws`.
+
+**Tests** (Spec 05, Abschnitt 6)
+- Unit: Konfiguration (U6.1, U6.2).
+- Integration: statische Auslieferung und Pfadprüfung (I5.1 bis I5.4), `/health` und Betrieb von `/ws` auf einem Port (I6.1), Startabbruch bei fehlender `index.html` (I6.2), Beendigung bei SIGTERM (I7.1), Neustart ohne Raumzustand (I8.1).
+- Architektur: Importe in `src/` (A3).
+
 ## Offene Punkte
 
+- Controller-Auslieferung unter `/controller/`: offen (Story 04, Konflikt 1 in `docs/specs/05-spiel-im-container-starten.md`).
 - Item-Katalog Schritt 1 und Grenzen der Itemanzahl (Produktwerte). Siehe `docs/specs/01-spiel-einrichten.md`, Abschnitt 7.
 - Wiederbeitritt über Session-Token und Slot-Freigabe nach Trennung: Story 04. Bis dahin belegt ein getrenntes Handy den Slot.
 - Mindestzahl 2 Spieler und Start der Lobby: Story 03.
