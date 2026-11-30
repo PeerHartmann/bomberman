@@ -42,6 +42,39 @@ Gründe (`reasons[].code`), `field` ist `levelId`, `itemCount` oder `itemTypeIds
 
 `message.invalid` gilt für falsche Typen, zum Beispiel ein Level als Liste oder eine Anzahl als Text.
 
+### Lobby und Beitritt (Story 02)
+
+**Controller → Backend**
+
+| Typ | Payload | Bedeutung |
+|---|---|---|
+| `room.join` | `{ roomCode: string, name: string }` | Tritt dem Raum mit diesem Code bei. |
+
+**Backend → Controller**
+
+| Typ | Payload | Bedeutung |
+|---|---|---|
+| `room.joined` | `{ slot: number, name: string, color: PlayerColor }` | Beitritt bestätigt. `name` ist getrimmt. |
+| `error` | `{ code: "room.unknown" }` | Kein Raum mit diesem Code. |
+| `error` | `{ code: "name.invalid" }` | Name nach dem Trimmen leer oder länger als 20 Zeichen. |
+| `error` | `{ code: "room.full" }` | Alle 4 Slots sind belegt. |
+| `error` | `{ code: "connection.role-taken" }` | Die Verbindung hat schon eine Rolle (Display oder Controller). |
+| `error` | `{ code: "message.invalid" }` | Falsche Form, zum Beispiel `roomCode` als Zahl. |
+
+Controller erhalten nie `lobby.updated`.
+
+**Backend → Display**
+
+| Typ | Payload | Bedeutung |
+|---|---|---|
+| `lobby.updated` | `{ players: Player[] }` | Vollständige Spielerliste, sortiert nach `slot`. Nach jedem Beitritt und jeder Trennung, ereignisgesteuert und nicht im Tick. |
+
+Typen: `PlayerColor = { id: "red" | "blue" | "green" | "yellow", name: string, hex: string }`, `Player = { slot: 0..3, name: string, color: PlayerColor, connected: boolean }`.
+
+Die Lobby-Nachrichten gehen nur über die Verbindung, die den Raum angelegt hat (Display) bzw. über die Verbindung, die beigetreten ist (Controller).
+
+Reihenfolge der Prüfungen bei `room.join`: Form, Verbindungsrolle, Raum, Name, freier Slot. Die erste fehlschlagende Prüfung antwortet, der Zustand bleibt unverändert.
+
 ## 3. Datenmodell
 
 **Katalog (Konfiguration, kein Laufzeitzustand)**
@@ -59,7 +92,10 @@ Gründe (`reasons[].code`), `field` ist `levelId`, `itemCount` oder `itemTypeIds
 - `RoomSettings`: `{ levelId: string, itemCount: number, itemTypeIds: string[] }`.
   - `itemCount` ist eine ganze Zahl.
   - `itemTypeIds` behält die Reihenfolge und enthält keine Duplikate.
-- `Room`: enthält `settings: RoomSettings`. Die Räume liegen in `Map<roomCode, Room>`.
+- `Room`: enthält `settings: RoomSettings` und `players: Player[]`. Die Räume liegen in `Map<roomCode, Room>`.
+- `PlayerColor`: fester Katalog in Slot-Reihenfolge. Slot 0 Rot (`#E53935`), 1 Blau (`#1E88E5`), 2 Grün (`#43A047`), 3 Gelb (`#FDD835`). Produktwerte, Änderung nur im Katalog.
+- `Player`: `{ slot: 0..3, name, color, connected }`. Der Name ist getrimmt und hat 1 bis 20 Zeichen. Der Slot ist eindeutig und wird in dieser Story nie freigegeben. Die Farbe ist der Katalogeintrag des Slots.
+- `MAX_PLAYERS = 4`. Ein fünftes Handy bekommt `room.full`.
 
 ## 4. Validierung
 
@@ -72,6 +108,10 @@ Gründe (`reasons[].code`), `field` ist `levelId`, `itemCount` oder `itemTypeIds
 - Der Raum entsteht erst mit `room.create`. Das Öffnen des Displays und der Katalogabruf legen keinen Raum an.
 - Die Einstellungen bleiben unverändert im Raum, bis der Raum endet.
 - Der Raum ist an die Verbindung des Displays gebunden, der Display ist der Host. Das Beenden nach Timeout folgt der Root-`ARCHITECTURE.md`.
+- Jede Verbindung hat genau eine Rolle: Display (nach `room.create`) oder Controller (nach `room.join`). Eine zweite Anfrage für eine vergebene Rolle wird mit `connection.role-taken` abgelehnt. Ein Raum wird nie still ersetzt.
+- Beitritt: Slot ist der niedrigste freie Index, Farbe ist der Katalogeintrag des Slots.
+- Trennung eines Controllers: `connected` wird `false`, der Slot bleibt belegt. Der Display erhält sofort ein `lobby.updated`.
+- Ein erneutes `room.join` ohne Token ist ein neuer Beitritt mit neuem Slot. Der Wiederbeitritt über Token folgt in Story 04.
 
 ## 6. Tests
 
@@ -82,5 +122,7 @@ Gründe (`reasons[].code`), `field` ist `levelId`, `itemCount` oder `itemTypeIds
 ## Offene Punkte
 
 - Item-Katalog Schritt 1 und Grenzen der Itemanzahl (Produktwerte). Siehe `docs/specs/01-spiel-einrichten.md`, Abschnitt 7.
-- Verhalten bei einem zweiten `room.create` auf derselben Verbindung. Entscheidung mit Story 02.
+- Wiederbeitritt über Session-Token und Slot-Freigabe nach Trennung: Story 04. Bis dahin belegt ein getrenntes Handy den Slot.
+- Mindestzahl 2 Spieler und Start der Lobby: Story 03.
+- Produktwerte der Farben: Vorschlag, Freigabe offen.
 - Keine automatische Prüfung, dass die Typen des Game-Pakets zur API passen. Das bleibt bis zu einer Entscheidung über Vertragstests offen.

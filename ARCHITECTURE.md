@@ -33,7 +33,7 @@ Ein Bomberman-artiges Multiplayer-Spiel für 2–4 Spieler. Das Spiel läuft auf
 
 2. **Controller-Paket** (Handy-Webseite, mobile-first)
    - Beitritt über QR-URL `/controller/#<ROOMCODE>`, eine statische SPA (siehe `packages/controller/ARCHITECTURE.md`).
-   - Name und Farbe wählen, D-Pad (oder Joystick) und Bombenknopf.
+   - Name eingeben. Die Farbe vergibt das Backend beim Beitritt (Story 02). D-Pad (oder Joystick) und Bombenknopf.
    - Wake Lock gegen Display-Abschaltung.
    - Sendet Eingaben (Intents) und Verwaltungsnachrichten (Join, Session-Token), empfängt nur Verwaltungsnachrichten.
    - Erhält keinen Spielzustand und keine Spielevents. Vibration ist daher in Schritt 1 nicht vorgesehen.
@@ -54,6 +54,7 @@ Ein Bomberman-artiges Multiplayer-Spiel für 2–4 Spieler. Das Spiel läuft auf
 - **Server-autoritativ.** Handys senden Intents (`{dir}`, `{bomb}`), keine Positionen. Der Server simuliert das Spiel und verhindert Cheating und Desync. Da das Spiel gitterbasiert ist, ist keine Client-Side-Prediction nötig. Der Display interpoliert zwischen Snapshots.
 - **Kein Push nur auf Eingabe.** Der Zustand ändert sich auch ohne Eingabe, daher läuft der Tick immer. Die Latenz durch das Warten auf den Tick liegt bei maximal 50 ms.
 - **Räume.** Vierstelliger Raumcode plus QR-Code. Der Display ist der Host.
+- **Slots und Farben.** Das Backend vergibt beim Beitritt den Slot (0–3) und die Farbe. Der Spieler wählt nur den Namen. Die Lobby erhält nach jeder Änderung die vollständige Spielerliste (Story 02). Ein getrennter Spieler behält seinen Slot.
 - **Einstellungen im Backend.** Level, Anzahl und Arten der Items kommen aus dem Katalog des Backends. Der Display zeigt sie an und schickt sie beim Anlegen des Raums zurück. Validiert wird im Backend (Story 01, siehe `docs/specs/01-spiel-einrichten.md`).
 - **Reconnect.** Der Server vergibt beim Join ein Session-Token, der Controller speichert es in `localStorage`. Handy-Browser werden oft gewechselt oder gesperrt, daher muss ein Wiederbeitritt möglich sein.
 - **Verwaltungsnachrichten in beide Richtungen.** Join-Bestätigung, Slot-Zuweisung, Session-Token, Fehler (falscher Raumcode, voller Raum). Spielzustand und Spielevents gehen nie an Controller. Diese Trennung wird im Shared-Paket typisiert.
