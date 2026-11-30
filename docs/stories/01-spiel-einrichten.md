@@ -1,3 +1,7 @@
+---
+pakete: [backend, game]
+---
+
 # Userstory 01: Spiel einrichten
 
 **Als** Person am Bildschirm, die das Spiel startet,

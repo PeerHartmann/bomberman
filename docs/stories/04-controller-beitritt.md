@@ -1,3 +1,7 @@
+---
+pakete: [backend, controller]
+---
+
 # Userstory 04: Mit dem Handy beitreten
 
 **Als** Mitspieler mit einem Handy,

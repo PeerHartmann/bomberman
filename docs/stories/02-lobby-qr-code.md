@@ -1,3 +1,7 @@
+---
+pakete: [backend, game]
+---
+
 # Userstory 02: Lobby mit QR-Code
 
 **Als** Person am Bildschirm,

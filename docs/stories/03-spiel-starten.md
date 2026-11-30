@@ -1,3 +1,7 @@
+---
+pakete: [backend, game]
+---
+
 # Userstory 03: Spiel starten
 
 **Als** Person am Bildschirm,
