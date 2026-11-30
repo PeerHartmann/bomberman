@@ -20,3 +20,10 @@ pakete: [backend, game]
 
 - Ist die Mindestzahl von 2 Spielern richtig, oder soll ein Spiel auch allein möglich sein?
 - Was passiert mit Spielern, die während der Lobby die Verbindung verlieren? Bleiben sie im Slot oder werden sie entfernt?
+
+## Workflow
+
+- [x] entwurf: freigegeben
+- [ ] spezifikation: offen
+- [ ] test: offen
+- [ ] implementierung: offen

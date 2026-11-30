@@ -20,3 +20,10 @@ pakete: [backend, game]
 ## Offene Fragen
 
 - Soll der Raum auch nach dem Schließen der Lobby wieder beitretbar sein?
+
+## Workflow
+
+- [x] entwurf: freigegeben
+- [ ] spezifikation: offen
+- [ ] test: offen
+- [ ] implementierung: offen

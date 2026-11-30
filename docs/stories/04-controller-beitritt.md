@@ -20,3 +20,10 @@ pakete: [backend, controller]
 ## Offene Fragen
 
 - Wie lange bleibt ein Slot nach einem Verbindungsabbruch reserviert?
+
+## Workflow
+
+- [x] entwurf: freigegeben
+- [ ] spezifikation: offen
+- [ ] test: offen
+- [ ] implementierung: offen
