@@ -1,7 +1,7 @@
 // WebSocket client for the setup API. Implements the SetupApi the UI depends on.
 // Requests have no ids on the wire, so one request may be pending at a time.
 import { parseServerMessage } from "./parse";
-import type { RoomCreateRequest, RoomSettings, ServerMessage, SettingsReason, SetupOptions } from "./types";
+import type { Player, RoomCreateRequest, RoomSettings, ServerMessage, SettingsReason, SetupOptions } from "./types";
 
 export type CreateRoomOutcome =
   | { readonly ok: true; readonly roomCode: string; readonly settings: RoomSettings }
@@ -30,9 +30,12 @@ interface PendingRequest {
 const OPEN_READY_STATE = 1;
 const DEFAULT_TIMEOUT_MS = 5000;
 
+export type LobbyUpdateListener = (players: readonly Player[]) => void;
+
 export class SocketSetupApi implements SetupApi {
   private pending: PendingRequest | null = null;
   private readonly opened: Promise<void>;
+  private readonly lobbyListeners = new Set<LobbyUpdateListener>();
 
   constructor(
     private readonly socket: WebSocket,
@@ -51,7 +54,16 @@ export class SocketSetupApi implements SetupApi {
 
     socket.addEventListener("message", (event: MessageEvent) => {
       const message = parseServerMessage(String(event.data));
-      if (message !== null && this.pending !== null && this.pending.accepts(message)) {
+      if (message === null) {
+        return;
+      }
+      if (message.type === "lobby.updated") {
+        for (const listener of this.lobbyListeners) {
+          listener(message.players);
+        }
+        return;
+      }
+      if (this.pending !== null && this.pending.accepts(message)) {
         this.pending.settle(message);
       }
     });
@@ -96,6 +108,14 @@ export class SocketSetupApi implements SetupApi {
       return { ok: false, kind: "message-invalid" };
     }
     throw new ApiError("Unerwartete Antwort auf room.create");
+  }
+
+  // Subscribes to lobby.updated. Returns the unsubscribe function.
+  onLobbyUpdated(listener: LobbyUpdateListener): () => void {
+    this.lobbyListeners.add(listener);
+    return () => {
+      this.lobbyListeners.delete(listener);
+    };
   }
 
   private async request(

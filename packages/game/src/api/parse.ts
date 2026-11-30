@@ -1,8 +1,31 @@
 // Validates incoming server messages. Anything that does not match the expected form is rejected (null).
-import type { OptionItem, ServerMessage, SettingsReason } from "./types";
+import type { OptionItem, Player, PlayerColor, ServerMessage, SettingsReason } from "./types";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+const PLAYER_COLOR_IDS: readonly string[] = ["red", "blue", "green", "yellow"];
+
+function isPlayerColor(value: unknown): value is PlayerColor {
+  return (
+    isRecord(value) &&
+    PLAYER_COLOR_IDS.includes(value["id"] as string) &&
+    typeof value["name"] === "string" &&
+    typeof value["hex"] === "string"
+  );
+}
+
+function isPlayer(value: unknown): value is Player {
+  return (
+    isRecord(value) &&
+    Number.isInteger(value["slot"]) &&
+    (value["slot"] as number) >= 0 &&
+    (value["slot"] as number) <= 3 &&
+    typeof value["name"] === "string" &&
+    isPlayerColor(value["color"]) &&
+    typeof value["connected"] === "boolean"
+  );
 }
 
 function isOptionItemList(value: unknown): value is OptionItem[] {
@@ -95,6 +118,14 @@ export function parseServerMessage(text: string): ServerMessage | null {
         return { type: "error", code: "message.invalid" };
       }
       return null;
+
+    case "lobby.updated": {
+      const players = message["players"];
+      if (Array.isArray(players) && players.every((player) => isPlayer(player))) {
+        return { type: "lobby.updated", players: players as Player[] };
+      }
+      return null;
+    }
 
     default:
       return null;

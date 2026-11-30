@@ -10,6 +10,7 @@ import {
   toRoomCreateRequest,
   type SetupDraft,
 } from "../logic/draft";
+import { createElement } from "./dom";
 
 export interface CreatedRoom {
   readonly roomCode: string;
@@ -29,21 +30,6 @@ const MESSAGE_INVALID_TEXT = "Die Einstellungen konnten nicht übertragen werden
 const CREATE_FAILED_TEXT = "Der Raum konnte nicht angelegt werden. Bitte erneut versuchen.";
 const LOAD_FAILED_TEXT = "Die Einstellungen konnten nicht geladen werden. Weiter ist gesperrt.";
 const LOADING_TEXT = "Einstellungen werden geladen …";
-
-function createElement<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  attributes: Record<string, string> = {},
-  text?: string,
-): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  for (const [name, value] of Object.entries(attributes)) {
-    node.setAttribute(name, value);
-  }
-  if (text !== undefined) {
-    node.textContent = text;
-  }
-  return node;
-}
 
 function errorTextFor(outcome: Extract<CreateRoomOutcome, { ok: false }>): string {
   if (outcome.kind === "message-invalid") {

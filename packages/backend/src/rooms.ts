@@ -1,10 +1,13 @@
 // In-memory room map. A room exists only after a valid room.create. There is no persistence.
 import { randomInt } from "node:crypto";
+import type { Player } from "./lobby.js";
 import type { RoomSettings } from "./settings.js";
 
 export interface Room {
   readonly roomCode: string;
   readonly settings: RoomSettings;
+  // Players in slot order, at most MAX_PLAYERS. Disconnected players stay in the list.
+  readonly players: Player[];
 }
 
 export interface RoomStoreOptions {
@@ -41,7 +44,7 @@ export class RoomStore {
     for (let attempt = 0; attempt < this.maxAttempts; attempt += 1) {
       const roomCode = this.generateCode();
       if (!this.rooms.has(roomCode)) {
-        const room: Room = { roomCode, settings };
+        const room: Room = { roomCode, settings, players: [] };
         this.rooms.set(roomCode, room);
         return room;
       }

@@ -48,8 +48,26 @@ export interface SettingsReason {
   readonly field: SettingsField;
 }
 
+// Color of a player as sent by the backend. The backend owns the catalog, the client only displays it.
+export interface PlayerColor {
+  readonly id: "red" | "blue" | "green" | "yellow";
+  readonly name: string;
+  readonly hex: string;
+}
+
+export type PlayerSlot = 0 | 1 | 2 | 3;
+
+// One joined player. connected is false after the controller lost its connection; the entry stays.
+export interface Player {
+  readonly slot: PlayerSlot;
+  readonly name: string;
+  readonly color: PlayerColor;
+  readonly connected: boolean;
+}
+
 export type ServerMessage =
   | ({ readonly type: "setup.options" } & SetupOptions)
   | { readonly type: "room.created"; readonly roomCode: string; readonly settings: RoomSettings }
+  | { readonly type: "lobby.updated"; readonly players: readonly Player[] }
   | { readonly type: "error"; readonly code: "settings.invalid"; readonly reasons: readonly SettingsReason[] }
   | { readonly type: "error"; readonly code: "message.invalid" };
