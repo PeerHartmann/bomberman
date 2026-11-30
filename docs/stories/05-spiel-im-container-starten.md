@@ -30,3 +30,10 @@ Als Entwickler oder Betreiber des Spiels möchte ich das Spiel mit dokumentierte
 ## Offene Fragen
 
 Keine. Die Rolle ist auf „Entwickler oder Betreiber“ gesetzt, die Veröffentlichung des Images ist ausgeklammert. Die Entscheidungen stehen im Protokoll unter `.tmp/workflow/05-entwurf.md`.
+
+## Workflow
+
+- [x] entwurf: freigegeben
+- [ ] spezifikation: offen
+- [ ] test: offen
+- [ ] implementierung: offen
