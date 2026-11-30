@@ -25,5 +25,5 @@ pakete: [backend, game]
 
 - [x] entwurf: freigegeben
 - [x] spezifikation: freigegeben
-- [ ] test: offen
+- [x] test: freigegeben
 - [ ] implementierung: offen
