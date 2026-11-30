@@ -24,6 +24,6 @@ pakete: [backend, game]
 
 ## Workflow
 
-- [ ] spezifikation: wartet auf Freigabe
+- [x] spezifikation: freigegeben
 - [ ] test: offen
 - [ ] implementierung: offen
