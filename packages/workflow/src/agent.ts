@@ -1,6 +1,16 @@
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import type { RoleId } from "./phases.js";
+import type { ProgressEvent } from "./progress.js";
 import { decideTool } from "./rules.js";
+
+/** Ausschnitt eines Inhaltsblocks aus einer Assistenten-Nachricht. */
+interface ContentBlock {
+  type: string;
+  text?: string;
+  thinking?: string;
+  name?: string;
+  input?: Record<string, unknown>;
+}
 
 export interface AgentRequest {
   role: RoleId;
@@ -14,6 +24,8 @@ export interface AgentRequest {
   extraWrite?: string[];
   /** Reasoning der Antworten zusammenfassen und zurückgeben. */
   reasoning?: boolean;
+  /** Wird aufgerufen, sobald der Agent einen Text, Denkschritt, Tool-Aufruf oder verweigerten Schreibversuch meldet. */
+  onEvent?: (event: ProgressEvent) => void;
 }
 
 export interface AgentResult {
@@ -24,6 +36,8 @@ export interface AgentResult {
   durationMs: number;
   /** Zusammengefasstes Reasoning, nur wenn `reasoning` angefordert war. */
   reasoning: string[];
+  /** Schreibversuche, die die Rollenregeln verweigert haben (relative Pfade). */
+  denied: string[];
 }
 
 /** Schnittstelle zum Agenten. Tests verwenden eine Attrappe. */
@@ -40,6 +54,7 @@ export function createSdkRunner(): AgentRunner {
       let sessionId = "";
       let costUsd = 0;
       const reasoning: string[] = [];
+      const denied: string[] = [];
       const stream = query({
         prompt: req.prompt,
         options: {
@@ -51,15 +66,28 @@ export function createSdkRunner(): AgentRunner {
           thinking: req.reasoning ? { type: "adaptive", display: "summarized" } : undefined,
           permissionMode: "default",
           allowedTools: ["Read", "Grep", "Glob"],
-          canUseTool: async (toolName, input) =>
-            decideTool(req.role, toolName, input, req.cwd, req.extraWrite),
+          canUseTool: async (toolName, input) => {
+            const decision = decideTool(req.role, toolName, input, req.cwd, req.extraWrite);
+            if (decision.behavior === "deny" && decision.path) {
+              req.onEvent?.({ kind: "denied", path: decision.path });
+              if (!denied.includes(decision.path)) denied.push(decision.path);
+            }
+            return decision;
+          },
         },
       });
       for await (const message of stream) {
-        if (message.type === "assistant" && req.reasoning) {
-          for (const block of message.message.content as { type: string; thinking?: string }[]) {
-            if (block.type === "thinking" && typeof block.thinking === "string") {
+        if (message.type === "assistant") {
+          for (const block of message.message.content as ContentBlock[]) {
+            if (block.type === "text" && block.text?.trim()) {
+              req.onEvent?.({ kind: "text", text: block.text });
+            }
+            if (block.type === "thinking" && typeof block.thinking === "string" && req.reasoning) {
               reasoning.push(block.thinking);
+              req.onEvent?.({ kind: "thinking", text: block.thinking });
+            }
+            if (block.type === "tool_use") {
+              req.onEvent?.({ kind: "tool", name: block.name ?? "?", detail: describeInput(block.input, req.cwd) });
             }
           }
         }
@@ -69,7 +97,17 @@ export function createSdkRunner(): AgentRunner {
           if ("total_cost_usd" in message) costUsd = message.total_cost_usd;
         }
       }
-      return { text, sessionId, costUsd, durationMs: Date.now() - started, reasoning };
+      return { text, sessionId, costUsd, durationMs: Date.now() - started, reasoning, denied };
     },
   };
+}
+
+/** Die wichtigste Angabe eines Tool-Aufrufs, z. B. der Dateipfad oder der Befehl. Pfade relativ zum Repo. */
+function describeInput(input: Record<string, unknown> | undefined, cwd: string): string {
+  if (!input) return "";
+  const value = input.file_path ?? input.path ?? input.pattern ?? input.command ?? input.query ?? input.url;
+  if (typeof value !== "string") return "";
+  const text = value.startsWith(`${cwd}/`) ? value.slice(cwd.length + 1) : value;
+  const oneLine = text.replace(/\s+/g, " ").trim();
+  return oneLine.length > 160 ? `${oneLine.slice(0, 160)} …` : oneLine;
 }
