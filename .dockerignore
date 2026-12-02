@@ -1,0 +1,12 @@
+# Files that are not part of the image (spec 05, section 3 and A5).
+.git
+.tmp
+.workflow
+.idea
+.claude
+.agents
+docs
+packages/workflow
+packages/controller
+**/node_modules
+**/dist

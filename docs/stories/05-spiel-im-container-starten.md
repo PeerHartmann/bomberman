@@ -36,4 +36,4 @@ Keine. Die Rolle ist auf „Entwickler oder Betreiber“ gesetzt, die Veröffent
 - [x] entwurf: freigegeben
 - [x] spezifikation: freigegeben
 - [x] test: freigegeben
-- [ ] implementierung: offen
+- [ ] implementierung: wartet auf Freigabe

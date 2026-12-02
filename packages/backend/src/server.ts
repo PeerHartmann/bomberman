@@ -1,9 +1,10 @@
 // WebSocket server of the backend. Wires one socket per connection to the transport-independent backend.
 // Replies go back on the same socket. Lobby updates go to the display socket of the room.
-import { createServer } from "node:http";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { WebSocket, WebSocketServer, type RawData } from "ws";
 import { createBackend, type Connection, type LobbyUpdate, type RoomStoreOptions, type ServerMessage, type SetupCatalog } from "./index.js";
+import { createStaticFiles, requestPathOf, type StaticFiles } from "./static-files.js";
 
 export interface ServerOptions {
   readonly catalog: SetupCatalog;
@@ -12,6 +13,8 @@ export interface ServerOptions {
   readonly port: number;
   // Interface to listen on. Default: all interfaces, so phones on the same network can reach the server.
   readonly host?: string;
+  // Directory with the game page. Unset: no page is served (development with Vite).
+  readonly gameDistDir?: string;
 }
 
 export interface RunningServer {
@@ -20,6 +23,63 @@ export interface RunningServer {
 }
 
 const WS_PATH = "/ws";
+const HEALTH_PATH = "/health";
+const HEALTH_BODY = JSON.stringify({ service: "bomberman", status: "ok" });
+const JSON_CONTENT_TYPE = "application/json; charset=utf-8";
+const READ_ONLY_METHODS = ["GET", "HEAD"];
+
+// Writes a complete response. HEAD gets the headers only.
+function send(
+  request: IncomingMessage,
+  response: ServerResponse,
+  status: number,
+  contentType?: string,
+  body?: Buffer | string,
+): void {
+  const headers: Record<string, string | number> = {};
+  if (contentType !== undefined) {
+    headers["Content-Type"] = contentType;
+  }
+  if (body !== undefined) {
+    headers["Content-Length"] = Buffer.byteLength(body);
+  }
+  response.writeHead(status, headers);
+  response.end(request.method === "HEAD" || body === undefined ? undefined : body);
+}
+
+// /health and the game page: GET and HEAD only. Other methods on these paths get 405, everything else 404.
+async function handleHttp(
+  request: IncomingMessage,
+  response: ServerResponse,
+  files: StaticFiles | undefined,
+): Promise<void> {
+  const method = request.method ?? "";
+  const path = requestPathOf(request.url);
+  try {
+    if (path === HEALTH_PATH) {
+      if (!READ_ONLY_METHODS.includes(method)) {
+        response.setHeader("Allow", READ_ONLY_METHODS.join(", "));
+        send(request, response, 405);
+        return;
+      }
+      send(request, response, 200, JSON_CONTENT_TYPE, HEALTH_BODY);
+      return;
+    }
+    const file = files === undefined ? undefined : await files.find(path);
+    if (file === undefined) {
+      send(request, response, 404);
+      return;
+    }
+    if (!READ_ONLY_METHODS.includes(method)) {
+      response.setHeader("Allow", READ_ONLY_METHODS.join(", "));
+      send(request, response, 405);
+      return;
+    }
+    send(request, response, 200, file.contentType, file.body);
+  } catch {
+    send(request, response, 500);
+  }
+}
 
 function rawToText(data: RawData): string {
   if (Array.isArray(data)) {
@@ -31,14 +91,15 @@ function rawToText(data: RawData): string {
   return data.toString("utf8");
 }
 
-// Starts the HTTP server with the WebSocket endpoint at /ws. Other HTTP requests get 404.
+// Starts the HTTP server: /health, the game page (only with gameDistDir) and the WebSocket endpoint at /ws.
 export async function startServer(options: ServerOptions): Promise<RunningServer> {
   const backend = createBackend({ catalog: options.catalog, rooms: options.rooms });
+  const files = options.gameDistDir === undefined ? undefined : createStaticFiles(options.gameDistDir);
   // Display socket per room. Set when the display creates the room, removed when it closes.
   const displays = new Map<string, WebSocket>();
 
-  const http = createServer((_request, response) => {
-    response.writeHead(404).end();
+  const http = createServer((request, response) => {
+    void handleHttp(request, response, files);
   });
   const wss = new WebSocketServer({ server: http, path: WS_PATH });
 
