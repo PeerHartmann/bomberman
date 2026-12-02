@@ -1,0 +1,20 @@
+{
+  "rollen": {
+    "architekt": {
+      "write": ["docs/specs/**", "ARCHITECTURE.md", "packages/*/ARCHITECTURE.md", "packages/*/docs/**"]
+    },
+    "testentwickler": {
+      "write": ["**/*.test.ts", "**/__fixtures__/**", "**/test/**"]
+    },
+    "entwickler": {
+      "write": [
+        "packages/*/src/**",
+        "packages/*/package.json",
+        "packages/*/tsconfig*.json",
+        "packages/*/vite.config.*",
+        "packages/*/vitest.config.*"
+      ],
+      "deny": ["**/*.test.ts", "**/__fixtures__/**", "**/test/**"]
+    }
+  }
+}
