@@ -7,6 +7,5 @@
 .agents
 docs
 packages/workflow
-packages/controller
 **/node_modules
 **/dist
