@@ -6,13 +6,12 @@
 
 ## 1. Ziel und Abgrenzung
 
-Ein einziges Container-Image enthält Backend und Spieloberfläche. Drei Befehle bauen das Image, starten das Spiel und stoppen es. Ein Rechner braucht dafür nur Docker oder Podman. Node, npm und Projektabhängigkeiten werden im Image gebaut, nicht auf dem Host.
+Ein einziges Container-Image enthält Backend, Spieloberfläche und Controller. Drei Befehle bauen das Image, starten das Spiel und stoppen es. Ein Rechner braucht dafür nur Docker oder Podman. Node, npm und Projektabhängigkeiten werden im Image gebaut, nicht auf dem Host.
 
-Nach dem Start laufen Backend und Spieloberfläche auf Port 8080 desselben Containers. Die Spieloberfläche erreicht das Backend über die Adresse, unter der sie geladen wurde. Ein Stopp verwirft den Spielzustand.
+Nach dem Start laufen Backend, Spieloberfläche und Controller auf Port 8080 desselben Containers. Der Controller ist unter `/controller/` erreichbar; der QR-Code der Lobby verweist darauf. Die Spieloberfläche und der Controller erreichen das Backend über die Adresse, unter der sie geladen wurden. Ein Stopp verwirft den Spielzustand.
 
 Nicht Teil dieser Spezifikation:
 - Veröffentlichung des Images in einer Registry (Story, „Nicht im Umfang“).
-- Controller-Auslieferung unter `/controller/`. Das Paket hat noch keinen Quellcode (siehe Abschnitt 7, Konflikt 1).
 - Persistenz des Spielzustands. Der Zustand bleibt im Speicher des Prozesses.
 - Erreichbarkeit vom Handy aus. Der QR-Code zeigt auf die Adresse, unter der der Bildschirm geöffnet ist. Das bleibt offen (Spec 02, Abschnitt 7, offene Frage 5).
 - Windows ohne WSL. Die Skripte sind Bash-Skripte für macOS und Linux.
@@ -21,8 +20,8 @@ Nicht Teil dieser Spezifikation:
 
 | Thema | Entscheidung | Begründung |
 |---|---|---|
-| Image | Ein Image `bomberman:local` mit Backend und Spieloberfläche. | Die Root-Doku verlangt „Ein Deployment“: das Backend liefert die Spieloberfläche aus. Ein Port genügt, es gibt keine Abstimmung zwischen Containern. |
-| Adressen | Port 8080 auf dem Host und im Container. Spieloberfläche unter `/`, Backend-Status unter `/health`, WebSocket unter `/ws`. | Die Story verlangt feste Adressen. Der Vite-Proxy im Game-Paket nutzt bereits `ws://localhost:8080` als Standard. Die Story spricht von „Adressen“ im Plural. Gemeint sind hier Pfade auf einem Port (Abschnitt 7, offene Frage 2). |
+| Image | Ein Image `bomberman:local` mit Backend, Spieloberfläche und Controller. | Die Root-Doku verlangt „Ein Deployment“: das Backend liefert die Spieloberfläche aus. Ein Port genügt, es gibt keine Abstimmung zwischen Containern. |
+| Adressen | Port 8080 auf dem Host und im Container. Spieloberfläche unter `/`, Controller unter `/controller/`, Backend-Status unter `/health`, WebSocket unter `/ws`. | Die Story verlangt feste Adressen. Der Vite-Proxy im Game-Paket nutzt bereits `ws://localhost:8080` als Standard. Die Story spricht von „Adressen“ im Plural. Gemeint sind hier Pfade auf einem Port (Abschnitt 7, offene Frage 2). |
 | Befehle | Bash-Skripte im Verzeichnis `container/`: `build.sh`, `start.sh`, `stop.sh`. Keine npm-Skripte für Start und Stop. | Ein npm-Skript setzt Node auf dem Host voraus und verletzt AK3. |
 | Engine | Docker und Podman werden über dieselben Befehle angesprochen (`build`, `run`, `ps`, `rm`, `inspect`, `info`). Auswahl: Docker, wenn es läuft, sonst Podman. Überschreibbar mit `BOMBERMAN_ENGINE`. | Ein Rechner hat oft nur eines der beiden. Mit dem Override lässt sich die Wahl testen. |
 | Build im Start | `start.sh` führt den Build immer aus. Der Docker-Layer-Cache macht unveränderte Läufe schnell. | Registry ist ausgeklammert, also muss der Start selbst bauen (AK3). Ein Image aus einem älteren Quellstand wird so nicht gestartet. |
@@ -32,7 +31,8 @@ Nicht Teil dieser Spezifikation:
 | Health-Antwort | `/health` antwortet mit `{"service":"bomberman","status":"ok"}`. | Das Feld `service` unterscheidet das Spiel von einem anderen Dienst auf Port 8080. |
 | Container-Name | Fester Name `bomberman`, Label `bomberman.stack=local`. Ein Spiel pro Rechner. | Stop findet den Container eindeutig. Ein zweiter Start meldet „läuft bereits“. |
 | Stop | Idempotent: ohne laufenden Container Exit 0 mit „Das Spiel läuft nicht.“. Stop prüft alle verfügbaren Engines. | Startete man mit Podman und Docker läuft nun auch, muss Stop trotzdem den richtigen Container finden. |
-| Statische Auslieferung | Nur aktiv, wenn die Umgebungsvariable `GAME_DIST_DIR` gesetzt ist. Ohne Variable bleibt das Verhalten wie bisher (Entwicklung über Vite). | Der Entwicklungsbetrieb ändert sich nicht. |
+| Statische Auslieferung | Nur aktiv, wenn die Umgebungsvariable `GAME_DIST_DIR` gesetzt ist. Ohne Variable bleibt das Verhalten wie bisher (Entwicklung über Vite). |
+| Controller-Auslieferung | Nur aktiv, wenn `CONTROLLER_DIST_DIR` gesetzt ist. Im Image ist es `/app/controller`. Der Controller wird im Image mit `npm run build` gebaut, die Laufzeitstufe enthält nur seine Ausgabe. Ein fehlender Controller im Image wird per Test (E1.5) abgesichert, nicht per Start-Abbruch. | Der QR-Code der Lobby zeigt auf `/controller/`. Ohne Controller im Image wäre dieser Link tot (Abschnitt 7, Konflikt 1). | Der Entwicklungsbetrieb ändert sich nicht. |
 | Lebenszyklus | Das Backend beendet sich bei `SIGTERM` und `SIGINT` geordnet mit Exit 0. | Ohne Signal-Handler ignoriert Node das `SIGTERM` von `docker stop` als PID 1 und wird nach 10 s hart beendet. |
 | Keine Volumes | Kein Volume, kein Bind-Mount. | Story AK8: Der Zustand wird verworfen, ohne dass Dateien von Hand gelöscht werden. |
 | Runtime-Basis | Node 24 LTS (Annahme, siehe Abschnitt 7). Der Container läuft als Nicht-Root-Benutzer. | Aktuelle LTS-Linie. Kein Root-Prozess im Container. |
@@ -41,8 +41,8 @@ Nicht Teil dieser Spezifikation:
 
 **backend**
 - Neuer Einstieg `main.ts`: liest die Konfiguration, startet den Server mit dem Produktkatalog, beendet sich geordnet bei Signalen.
-- `server.ts` (HTTP-Ebene): Endpunkt `/health`, statische Auslieferung der Spieloberfläche aus `GAME_DIST_DIR`, Pfadprüfung. Der WebSocket-Endpunkt bleibt unverändert.
-- Konfiguration: `PORT`, `HOST`, `GAME_DIST_DIR`. Ungültige Werte brechen den Start mit Fehlermeldung ab.
+- `server.ts` (HTTP-Ebene): Endpunkt `/health`, statische Auslieferung der Spieloberfläche aus `GAME_DIST_DIR` und des Controllers aus `CONTROLLER_DIST_DIR` unter `/controller/`, Pfadprüfung. Der WebSocket-Endpunkt bleibt unverändert.
+- Konfiguration: `PORT`, `HOST`, `GAME_DIST_DIR`, `CONTROLLER_DIST_DIR`. Ungültige Werte brechen den Start mit Fehlermeldung ab.
 - Build: `npm run build` erzeugt lauffähige JavaScript-Dateien. Der Typecheck bleibt ohne Ausgabe (`noEmit`).
 - Keine neue Abhängigkeit. Die HTTP-Auslieferung nutzt nur Node-Module.
 
@@ -52,13 +52,15 @@ Nicht Teil dieser Spezifikation:
 - `ui/`: keine Änderung. Die Einrichtung zeigt nach Verbindung den Katalog, bei Ladefehler die bestehende Meldung.
 
 **Infrastruktur (kein Produktpaket, kein Workspace)**
-- `container/Dockerfile`: mehrstufiger Build. Die Laufzeitstufe enthält nur Backend-Build, Produktions-Abhängigkeiten und die gebaute Spieloberfläche.
-- `.dockerignore` im Repo-Wurzelverzeichnis: schließt `.git`, `.tmp`, `.workflow`, `.idea`, `docs`, `node_modules`, `packages/workflow` und `packages/controller` aus.
+- `container/Dockerfile`: mehrstufiger Build. Die Laufzeitstufe enthält nur Backend-Build, Produktions-Abhängigkeiten, die gebaute Spieloberfläche und die gebaute Controller-Ausgabe. Die Build-Stufe baut Backend, Spieloberfläche und Controller.
+- `.dockerignore` im Repo-Wurzelverzeichnis: schließt `.git`, `.tmp`, `.workflow`, `.idea`, `docs`, `node_modules` und `packages/workflow` aus. `packages/controller` ist nicht ausgeschlossen, weil der Controller im Image gebaut wird.
 - `container/build.sh`, `container/start.sh`, `container/stop.sh`, gemeinsame Engine-Logik in `container/lib/engine.sh`.
 - `container/test/`: Tests für die Skripte und die Dokumentation, mit dem eingebauten Test-Runner `node:test`.
 - Root-`package.json`: Skript `test:container` (`node --test container/test/`). Die End-to-End-Tests laufen nur mit `BOMBERMAN_E2E=1`.
 
-**controller, workflow**: nicht betroffen.
+**controller**: Quellcode unverändert. Der Controller wird im Image gebaut (siehe Infrastruktur).
+
+**workflow**: nicht betroffen.
 
 ## 4. Schnittstellen
 
@@ -131,7 +133,7 @@ Adressen auf dem Host (Port 8080 fest, nicht konfigurierbar):
 | Spieloberfläche | `http://localhost:8080/` | `index.html` der Spieloberfläche, Content-Type `text/html` |
 | Backend-Status | `http://localhost:8080/health` | `200`, `application/json`, `{"service":"bomberman","status":"ok"}` |
 | WebSocket des Backends | `ws://localhost:8080/ws` | WebSocket (technisch, kein Browser-Ziel) |
-| Controller | `http://localhost:8080/controller/` | `404` in dieser Version (Konflikt 1) |
+| Controller | `http://localhost:8080/controller/` | `index.html` des Controllers, Content-Type `text/html` |
 
 HTTP-Verhalten des Backends:
 
@@ -140,7 +142,8 @@ HTTP-Verhalten des Backends:
 | `GET`, `HEAD` | `/health` | `200` mit JSON wie oben. |
 | `GET`, `HEAD` | `/` | `index.html` aus `GAME_DIST_DIR`. Nur wenn `GAME_DIST_DIR` gesetzt ist. |
 | `GET`, `HEAD` | `/<datei>` | Datei aus `GAME_DIST_DIR`. Content-Type nach Dateiendung. Unbekannte Endung: `application/octet-stream`. |
-| `GET`, `HEAD` | Pfad außerhalb von `GAME_DIST_DIR`, auch kodiert (`..`, `%2e%2e`, `%2f`) | `404`. Der Dateiinhalt wird nie geliefert. |
+| `GET`, `HEAD` | `/controller/`, `/controller/<datei>` | `index.html` bzw. Datei aus `CONTROLLER_DIST_DIR`. Nur wenn die Variable gesetzt ist. Content-Type und Pfadprüfung wie bei `GAME_DIST_DIR`. |
+| `GET`, `HEAD` | Pfad außerhalb von `GAME_DIST_DIR` oder `CONTROLLER_DIST_DIR`, auch kodiert (`..`, `%2e%2e`, `%2f`) | `404`. Der Dateiinhalt wird nie geliefert. |
 | andere Methoden | statische Pfade und `/health` | `405`. |
 | Upgrade | `/ws` | WebSocket wie bisher. |
 | alle übrigen | | `404`. |
@@ -152,12 +155,13 @@ HTTP-Verhalten des Backends:
 | `PORT` | Backend | `8080` | Ganze Zahl von 1 bis 65535. Sonst bricht der Start mit Fehlermeldung ab, Exit ungleich 0. |
 | `HOST` | Backend | `0.0.0.0` | Keine Prüfung über die Syntax hinaus. Der Bind-Fehler wird gemeldet. |
 | `GAME_DIST_DIR` | Backend | nicht gesetzt | Gesetzt, aber ohne `index.html`: Start bricht ab. Nicht gesetzt: keine Spieloberfläche, nur `/health` und `/ws`. |
+| `CONTROLLER_DIST_DIR` | Backend | nicht gesetzt | Gesetzt, aber ohne `index.html`: Start bricht ab. Nicht gesetzt: kein Controller unter `/controller/`. |
 | `BOMBERMAN_ENGINE` | Skripte | automatisch | `docker` oder `podman`. Sonst Fehler (siehe 4.2). |
 | `BOMBERMAN_START_TIMEOUT` | `start.sh` | `60` | Sekunden bis „Bereitschaft prüfen“ fehlschlägt. Ganze Zahl größer 0. |
 | `BOMBERMAN_DEBUG` | Skripte | nicht gesetzt | `1`: Engine-Ausgabe auch bei Voraussetzungsfehlern. |
 | `BOMBERMAN_E2E` | Tests | nicht gesetzt | `1`: End-to-End-Tests laufen. Sie brauchen eine laufende Engine. |
 
-Im Container sind gesetzt: `PORT=8080`, `HOST=0.0.0.0`, `GAME_DIST_DIR=/app/game`.
+Im Container sind gesetzt: `PORT=8080`, `HOST=0.0.0.0`, `GAME_DIST_DIR=/app/game`, `CONTROLLER_DIST_DIR=/app/controller`.
 
 ### 4.5 Ablauf
 
@@ -172,7 +176,7 @@ Der Container stoppt bei `SIGTERM` innerhalb von 10 Sekunden. Der Prozess antwor
 ## 5. Datenmodell
 
 **Image `bomberman:local`**
-- Inhalt: Backend-Build und Produktions-Abhängigkeiten des Backends, Spieloberfläche (Ausgabe des Game-Builds). Keine Quellen von `workflow` und `controller`, keine Tests, keine Entwicklungswerkzeuge.
+- Inhalt: Backend-Build und Produktions-Abhängigkeiten des Backends, Spieloberfläche (Ausgabe des Game-Builds) unter `/app/game`, Controller (Ausgabe des Controller-Builds) unter `/app/controller`. Keine Quellen von `workflow`, keine `.ts`-Quellen von `controller`, keine Tests, keine Entwicklungswerkzeuge.
 - Läuft als Nicht-Root-Benutzer.
 
 **Container `bomberman`**
@@ -202,7 +206,7 @@ Der Container stoppt bei `SIGTERM` innerhalb von 10 Sekunden. Der Prozess antwor
 
 **Testfixtures**
 
-- Backend: ein Testverzeichnis `game-dist` mit `index.html` und `assets/app.js`, im Test angelegt. Testkatalog aus Spec 01 (`lvl-a`, `lvl-b`, Items `item-x/y/z`). Raumcode über den injizierten Generator. Kein Produktkatalog in I-Tests.
+- Backend: ein Testverzeichnis `game-dist` mit `index.html` und `assets/app.js`, im Test angelegt. Der Controller-Testfall nutzt das bestehende Support-Modul aus Spec 04. Testkatalog aus Spec 01 (`lvl-a`, `lvl-b`, Items `item-x/y/z`). Raumcode über den injizierten Generator. Kein Produktkatalog in I-Tests.
 - Game: Fake-API mit Katalog (`lvl-c`, `item-y`), Fake-API mit Ladefehler, Location-Strings wie unten.
 - Stub-Engine: je Szenario per Umgebungsvariable steuerbar (`STUB_INFO`, `STUB_IMAGE_EXISTS`, `STUB_BUILD_EXIT`, `STUB_RUN_EXIT`, `STUB_HEALTH`, `STUB_PS_IDS`). Protokolliert jeden Aufruf in eine Datei, damit die Reihenfolge prüfbar ist.
 - E-Tests: Image `bomberman:local` wird vor dem Lauf nicht manuell gelöscht. Ein E-Test entfernt es nur in E3.1 selbst.
@@ -213,8 +217,9 @@ Der Container stoppt bei `SIGTERM` innerhalb von 10 Sekunden. Der Prozess antwor
 |---|---|---|---|
 | S1.1 | S | `build.sh`, Stub-Engine mit Build-Exit 0. | Genau ein `build`-Aufruf mit Tag `bomberman:local`, Dockerfile `container/Dockerfile`, Kontext Repo-Wurzel. Exit 0. |
 | E1.1 | E | Nach `build.sh` mit echter Engine: `images`-Auflistung. | Eintrag Repository `bomberman`, Tag `local`. |
-| E1.2 | E | `run --rm` auf `bomberman:local`, Dateiprüfung. | Vorhanden: `/app/backend/dist/main.js` und `/app/game/index.html`. Beide Teile sind im Image. |
-| E1.3 | E | Inhalt des Images (Dateiliste). | Kein Verzeichnis `workflow` oder `controller` mit Quellcode. Kein `vitest` und kein `typescript` in den Produktions-Abhängigkeiten. |
+| E1.2 | E | `run --rm` auf `bomberman:local`, Dateiprüfung. | Vorhanden: `/app/backend/dist/main.js`, `/app/game/index.html` und `/app/controller/index.html`. Alle drei Teile sind im Image. |
+| E1.3 | E | Inhalt des Images (`find /app -path '*controller*' -name '*.ts'` und Entsprechendes für `workflow`). | Keine `.ts`-Quelldateien von `workflow` oder `controller`. Kein `vitest` und kein `typescript` in den Produktions-Abhängigkeiten. |
+| E1.5 | E | `run --rm` auf `bomberman:local`, Inhalt von `/app/controller`. | `index.html` vorhanden, mindestens eine JS-Datei unter `assets/`. Die Datei ist nicht leer. |
 | E1.4 | E | `id -u` im Container. | Ungleich 0 (Nicht-Root). |
 
 ### AK2: Build-Befehl endet mit Exit 0 bei Erfolg, sonst ungleich 0 mit Schrittnennung
@@ -255,7 +260,9 @@ Hinweis zu E2.1: Diese Variable ist nur für den Testlauf gedacht. Sie wird nich
 | I5.2 | I | `GET /assets/app.js`. | `200`, `application/javascript`, Inhalt stimmt. |
 | I5.3 | I | `GET /nicht-da`, `GET /%2e%2e/package.json`, `GET /..%2fpackage.json`, `GET /assets/../../package.json`. | Jeweils `404`. Kein Dateiinhalt außerhalb des Verzeichnisses. |
 | I5.4 | I | Backend ohne `gameDistDir`. `GET /`. | `404`. Verhalten wie bisher. |
+| I5.5 | I | Backend mit `controllerDistDir`, `GET /controller/` und Datei unter `/controller/assets/`, Pfadausbruch, Backend ohne Variable. | Abgedeckt durch die bestehenden Tests `packages/backend/test/controller-static.test.ts` (I1.1 bis I1.5, Spec 04). Kein neuer Backend-Test nötig. |
 | E5.1 | E | Nach `start.sh`: `GET http://localhost:8080/`. | `200`, `text/html`, Body enthält `id="app"`. Kein Status 5xx. |
+| E5.2 | E | Nach `start.sh`: `GET http://localhost:8080/controller/`, danach alle im HTML referenzierten Skript- und Stylesheet-Pfade. | `200` für die Seite und alle Assets, `text/html` bzw. JavaScript/CSS. Kein Status 5xx. |
 
 ### AK6: Backend und Spieloberfläche laufen gleichzeitig, beide erreichbar, Spieloberfläche zeigt Verbindung ohne Fehler
 
@@ -272,6 +279,7 @@ Definition „zeigt an, dass sie das Backend erreicht“: Die Einrichtung zeigt 
 | K6.2 | K | Fake-API, Laden schlägt fehl. | Der Ladefehlertext „Die Einstellungen konnten nicht geladen werden. Weiter ist gesperrt.“ ist sichtbar. Gegenprobe zu K6.1. |
 | E6.1 | E | Nach `start.sh`: `GET http://localhost:8080/health`. | `200`, JSON wie in I6.1. |
 | E6.2 | E | Nach `start.sh`: WebSocket `ws://localhost:8080/ws`, Nachricht `setup.options.get`. | Antwort `setup.options` mit mindestens einem Level. |
+| E6.3 | E | Nach `start.sh`: Raum über WebSocket anlegen (`room.create`, Katalog-IDs `level-1`, Anzahl 5, `item-1`), dann mit dem Raumcode per `room.join` beitreten, wie ein Controller es tut. Nachrichtenformat wie in Spec 04. | `room.join` antwortet ohne `error`. Der Controller-Pfad `/controller/` liefert dazu 200 (E5.2). |
 
 ### AK7: Stopbefehl beendet Backend und Spieloberfläche, Adressen danach nicht erreichbar
 
@@ -323,7 +331,7 @@ Definition „zeigt an, dass sie das Backend erreicht“: Die Einrichtung zeigt 
 | A2 | A (Backend) | Bestehender Test `packages/backend/test/architecture.test.ts` (A2 aus Spec 01). | Keine Abhängigkeit auf ein Workspace-Paket. Die neue HTTP-Auslieferung braucht keine neue Abhängigkeit. |
 | A3 | A (Backend) | Textprüfung der Quellen in `packages/backend/src`. | Importe nur aus relativen Modulen, `ws` und `node:*`. Kein Import aus `game`, `controller`, `workflow`. |
 | A4 | A (Game) | Textprüfung von `packages/game/src/logic/socket-url.ts`. | Kein DOM-Zugriff und kein Import außer der Standardbibliothek. |
-| A5 | A (Infrastruktur) | Textprüfung von `container/Dockerfile` und `.dockerignore`. | `.dockerignore` schließt `packages/workflow` und `packages/controller` aus. Der Dockerfile enthält keine `COPY`- oder `ADD`-Zeile für `workflow`. |
+| A5 | A (Infrastruktur) | Textprüfung von `container/Dockerfile` und `.dockerignore`. | `.dockerignore` schließt `packages/workflow` aus, nicht `packages/controller`. Der Dockerfile enthält keine `COPY`- oder `ADD`-Zeile für `workflow`. Die Laufzeitstufe kopiert nur die Ausgabe von `packages/controller` nach `/app/controller`, keinen Quellcode. |
 
 Hinweis zur Ausrichtung (Layout): Die Darstellung der Adressen in der Konsole ist nicht automatisiert prüfbar. Sie wird im Abnahmelauf gesichtet.
 
@@ -331,7 +339,7 @@ Hinweis zur Ausrichtung (Layout): Die Darstellung der Adressen in der Konsole is
 
 **Konflikte (Story oder Dokumentation widersprechen sich)**
 
-1. **Paket `controller` fehlt im Story-Kopf.** Die Story nennt `pakete: [backend, game]`. Der Container liefert nach Root-Doku `/controller/` aus. Das Paket hat aber keinen Quellcode (nur `package.json` und `ARCHITECTURE.md`). Die Lobby verlinkt im QR-Code auf `/controller/#<Raumcode>`, der Link ist im Container also 404. Die Story verlangt das nicht. Spec 02, Konflikt 1, ist ebenfalls offen. Entscheidung durch den Menschen: Controller in den Story-Kopf aufnehmen (dann Umfang ausweiten), oder Auslieferung des Controllers in Story 04 belassen. Diese Spezifikation plant ohne Controller.
+1. **Paket `controller` fehlt im Story-Kopf.** Die Story nennt `pakete: [backend, game]`. Der Container muss nach Root-Doku `/controller/` ausliefern, und die Lobby verlinkt im QR-Code darauf. Ohne Controller im Image wäre der Link tot. Entscheidung (mit dem Nutzer abgestimmt): Der Controller wird in diese Spezifikation aufgenommen. Er wird im Image gebaut und unter `/controller/` vom Backend ausgeliefert, ein Port, ein Image. Die Story selbst ist nicht geändert (offene Frage 1). Spec 02, Konflikt 1, ist damit für den Container erledigt.
 
 **Keine Verstöße gegen Architekturregeln.** Backend bleibt ohne Abhängigkeit auf andere Pakete. Game importiert nichts neues. Kein Produktpaket importiert `workflow`. Die Infrastruktur liegt außerhalb der Produktpakete.
 
@@ -351,7 +359,7 @@ Hinweis zur Ausrichtung (Layout): Die Darstellung der Adressen in der Konsole is
 
 **Offene Fragen**
 
-1. **Controller im Container** (Konflikt 1): Story-Kopf erweitern oder warten bis Story 04.
+1. **Story-Kopf:** Die Story nennt weiterhin `pakete: [backend, game]`. Der Controller ist in dieser Spezifikation aufgenommen (Konflikt 1). Der Story-Kopf sollte um `controller` ergänzt werden. Das ändert die Story, nicht die Spezifikation. Bitte bestätigen oder die Story anpassen.
 2. **Adressen als Pfade auf einem Port:** Die Story nennt „Adressen“ (Plural). Diese Spezifikation liefert Spieloberfläche, Health und WebSocket auf Port 8080 als Pfade. Bitte bestätigen, oder die Story um „zwei Ports“ ergänzen.
 3. **Engine-Mindestversionen:** Annahme 5, bitte nach dem E-Lauf festschreiben.
 4. **Ein Befehl für alle Tests:** Soll `test:container` in `npm test` (Root) aufgenommen werden? Ohne das läuft der Test nicht automatisch.
