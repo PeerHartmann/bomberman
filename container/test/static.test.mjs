@@ -43,7 +43,7 @@ describe("AK3: Startbefehl braucht außer der Engine nichts auf dem Host", () =>
 });
 
 describe("AK5: Image-Definition trennt Produktcode von Infrastruktur", () => {
-  test("A5: .dockerignore schließt packages/workflow und packages/controller aus", () => {
+  test("A5: .dockerignore schließt packages/workflow aus, nicht packages/controller", () => {
     const path = join(REPO_ROOT, ".dockerignore");
     assert.ok(existsSync(path), ".dockerignore fehlt im Repo-Wurzelverzeichnis");
 
@@ -53,7 +53,31 @@ describe("AK5: Image-Definition trennt Produktcode von Infrastruktur", () => {
       .filter((line) => line.length > 0 && !line.startsWith("#"))
       .map((line) => line.replace(/^\/+/, "").replace(/\/+$/, ""));
     assert.ok(entries.includes("packages/workflow"), `packages/workflow fehlt in .dockerignore: ${entries}`);
-    assert.ok(entries.includes("packages/controller"), `packages/controller fehlt in .dockerignore: ${entries}`);
+    assert.ok(
+      !entries.includes("packages/controller"),
+      "packages/controller darf nicht in .dockerignore stehen, der Controller wird im Image gebaut",
+    );
+  });
+
+  test("A5: container/Dockerfile baut den Controller und kopiert in die Laufzeitstufe nur dessen Ausgabe", () => {
+    const text = readFileSync(join(REPO_ROOT, "container", "Dockerfile"), "utf8");
+    const runtimeStage = text.slice(text.lastIndexOf("FROM "));
+
+    assert.match(text, /npm ci [^\n]*--workspace @bomberman\/controller/, "npm ci ohne Controller-Workspace");
+    assert.match(text, /npm run build --workspace @bomberman\/controller/, "kein Build des Controllers");
+    assert.match(runtimeStage, /ENV[^\n]*CONTROLLER_DIST_DIR=\/app\/controller/, "CONTROLLER_DIST_DIR fehlt in der Laufzeitstufe");
+
+    const controllerCopies = runtimeStage
+      .split("\n")
+      .filter((line) => /^\s*(COPY|ADD)\b/i.test(line) && /controller/.test(line));
+    assert.ok(controllerCopies.length > 0, "die Laufzeitstufe kopiert nichts vom Controller");
+    for (const line of controllerCopies) {
+      assert.match(line, /--from=build/, `Controller-Quellcode in der Laufzeitstufe: ${line}`);
+    }
+    assert.ok(
+      controllerCopies.some((line) => /packages\/controller\/dist\s+controller\s*$/.test(line)),
+      "die gebaute Ausgabe packages/controller/dist fehlt in der Laufzeitstufe",
+    );
   });
 
   test("A5: container/Dockerfile kopiert nichts aus workflow", () => {

@@ -116,9 +116,15 @@ describe("E1: Build-Befehl mit echter Engine", { skip: SKIP }, () => {
     assert.ok(result.stdout.split("\n").includes(IMAGE), result.stdout + result.stderr);
   });
 
-  test("E1.2: das Image enthält das gebaute Backend und die Spieloberfläche", () => {
+  test("E1.2: das Image enthält das gebaute Backend, die Spieloberfläche und den Controller", () => {
     const result = engine(["run", "--rm", "--entrypoint", "sh", IMAGE, "-c",
-      "test -f /app/backend/dist/main.js && test -f /app/game/index.html"]);
+      "test -f /app/backend/dist/main.js && test -f /app/game/index.html && test -f /app/controller/index.html"]);
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+  });
+
+  test("E1.5: die Controller-Ausgabe im Image enthält mindestens eine nicht leere JavaScript-Datei", () => {
+    const result = engine(["run", "--rm", "--entrypoint", "sh", IMAGE, "-c",
+      "test -s /app/controller/index.html && find /app/controller -name '*.js' -size +0 | grep -q ."]);
     assert.equal(result.status, 0, result.stdout + result.stderr);
   });
 
@@ -182,6 +188,20 @@ describe("E4 bis E6: Start, Spieloberfläche, Backend und WebSocket", { skip: SK
     assert.ok(body.includes('id="app"'), "id=\"app\" fehlt in der Startseite");
   });
 
+  test("E5.2: GET /controller/ liefert 200 und alle im HTML referenzierten Controller-Assets sind erreichbar", async () => {
+    const page = await getApp("/controller/");
+    const html = await page.text();
+    assert.equal(page.status, 200);
+    assert.match(page.headers.get("content-type") ?? "", /text\/html/);
+
+    const assets = [...html.matchAll(/(?:src|href)="(\/controller\/[^"]+)"/g)].map((match) => match[1]);
+    assert.ok(assets.length > 0, "keine Asset-Pfade unter /controller/ im HTML");
+    for (const asset of assets) {
+      const response = await getApp(asset);
+      assert.equal(response.status, 200, `Asset ${asset}`);
+    }
+  });
+
   test("E6.1: GET /health liefert 200 mit service und status", async () => {
     const response = await getApp("/health");
     assert.equal(response.status, 200);
@@ -197,6 +217,29 @@ describe("E4 bis E6: Start, Spieloberfläche, Backend und WebSocket", { skip: SK
       assert.ok(reply.levels.length >= 1, JSON.stringify(reply));
     } finally {
       socket.close();
+    }
+  });
+
+  test("E6.3: ein Controller tritt einem Raum auf demselben Port bei", async () => {
+    const display = await openWs(WS_URL);
+    try {
+      display.send({
+        type: "room.create",
+        settings: { levelId: "level-1", itemCount: 5, itemTypeIds: ["item-1"] },
+      });
+      const created = await display.next();
+      assert.equal(created.type, "room.created", JSON.stringify(created));
+
+      const controller = await openWs(WS_URL);
+      try {
+        controller.send({ type: "room.join", roomCode: created.roomCode, name: "Ada" });
+        const joined = await controller.next();
+        assert.equal(joined.type, "room.joined", JSON.stringify(joined));
+      } finally {
+        controller.close();
+      }
+    } finally {
+      display.close();
     }
   });
 });
