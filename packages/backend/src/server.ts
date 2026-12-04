@@ -15,6 +15,8 @@ export interface ServerOptions {
   readonly host?: string;
   // Directory with the game page. Unset: no page is served (development with Vite).
   readonly gameDistDir?: string;
+  // Directory with the controller page, served under /controller/. Unset: /controller/ gives 404.
+  readonly controllerDistDir?: string;
 }
 
 export interface RunningServer {
@@ -26,6 +28,7 @@ const WS_PATH = "/ws";
 const HEALTH_PATH = "/health";
 const HEALTH_BODY = JSON.stringify({ service: "bomberman", status: "ok" });
 const JSON_CONTENT_TYPE = "application/json; charset=utf-8";
+const CONTROLLER_PREFIX = "/controller/";
 const READ_ONLY_METHODS = ["GET", "HEAD"];
 
 // Writes a complete response. HEAD gets the headers only.
@@ -52,6 +55,7 @@ async function handleHttp(
   request: IncomingMessage,
   response: ServerResponse,
   files: StaticFiles | undefined,
+  controllerFiles: StaticFiles | undefined,
 ): Promise<void> {
   const method = request.method ?? "";
   const path = requestPathOf(request.url);
@@ -65,7 +69,15 @@ async function handleHttp(
       send(request, response, 200, JSON_CONTENT_TYPE, HEALTH_BODY);
       return;
     }
-    const file = files === undefined ? undefined : await files.find(path);
+    const isController = path.startsWith(CONTROLLER_PREFIX);
+    const source = isController ? controllerFiles : files;
+    // Under /controller/ only the controller directory is used, with the prefix removed.
+    // An encoded slash never names a file below the controller directory.
+    const forbidden = isController && /%2f/i.test(path);
+    const file =
+      source === undefined || forbidden
+        ? undefined
+        : await source.find(isController ? `/${path.slice(CONTROLLER_PREFIX.length)}` : path);
     if (file === undefined) {
       send(request, response, 404);
       return;
@@ -95,11 +107,15 @@ function rawToText(data: RawData): string {
 export async function startServer(options: ServerOptions): Promise<RunningServer> {
   const backend = createBackend({ catalog: options.catalog, rooms: options.rooms });
   const files = options.gameDistDir === undefined ? undefined : createStaticFiles(options.gameDistDir);
+  const controllerFiles =
+    options.controllerDistDir === undefined ? undefined : createStaticFiles(options.controllerDistDir);
+  // Socket per connection, to reach a replaced connection.
+  const sockets = new Map<Connection, WebSocket>();
   // Display socket per room. Set when the display creates the room, removed when it closes.
   const displays = new Map<string, WebSocket>();
 
   const http = createServer((request, response) => {
-    void handleHttp(request, response, files);
+    void handleHttp(request, response, files, controllerFiles);
   });
   const wss = new WebSocketServer({ server: http, path: WS_PATH });
 
@@ -117,10 +133,16 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
 
   wss.on("connection", (socket: WebSocket) => {
     const connection: Connection = { role: null };
+    sockets.set(connection, socket);
 
     socket.on("message", (data: RawData) => {
       const result = backend.handle(rawToText(data), connection);
-      sendTo(socket, result.reply);
+      if (result.reply !== undefined) {
+        sendTo(socket, result.reply);
+      }
+      if (result.replaced !== undefined) {
+        sendTo(sockets.get(result.replaced), { type: "error", code: "session.replaced" });
+      }
       if (connection.role?.kind === "display") {
         displays.set(connection.role.roomCode, socket);
       }
@@ -128,6 +150,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     });
 
     socket.on("close", () => {
+      sockets.delete(connection);
       if (connection.role?.kind === "display" && displays.get(connection.role.roomCode) === socket) {
         displays.delete(connection.role.roomCode);
       }

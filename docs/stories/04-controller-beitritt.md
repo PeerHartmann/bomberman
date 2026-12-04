@@ -26,4 +26,4 @@ pakete: [backend, controller]
 - [x] entwurf: freigegeben
 - [x] spezifikation: freigegeben
 - [x] test: freigegeben
-- [ ] implementierung: offen
+- [x] implementierung: freigegeben

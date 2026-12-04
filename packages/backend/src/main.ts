@@ -13,10 +13,19 @@ function assertGameDist(gameDistDir: string): void {
   }
 }
 
+function assertControllerDist(controllerDistDir: string): void {
+  if (!existsSync(join(controllerDistDir, "index.html"))) {
+    throw new Error(`CONTROLLER_DIST_DIR enthält keine index.html: ${controllerDistDir}`);
+  }
+}
+
 async function main(): Promise<void> {
   const config = parseConfig(process.env);
   if (config.gameDistDir !== undefined) {
     assertGameDist(config.gameDistDir);
+  }
+  if (config.controllerDistDir !== undefined) {
+    assertControllerDist(config.controllerDistDir);
   }
 
   const server = await startServer({
@@ -24,6 +33,7 @@ async function main(): Promise<void> {
     port: config.port,
     host: config.host,
     ...(config.gameDistDir !== undefined ? { gameDistDir: config.gameDistDir } : {}),
+    ...(config.controllerDistDir !== undefined ? { controllerDistDir: config.controllerDistDir } : {}),
   });
   console.log(`Backend läuft auf Port ${config.port}.`);
 

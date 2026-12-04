@@ -8,6 +8,8 @@ export interface BackendConfig {
   readonly host: string;
   // Directory with the built game page. Unset: only /health and /ws are served.
   readonly gameDistDir?: string;
+  // Directory with the built controller page, served under /controller/. Unset: not served.
+  readonly controllerDistDir?: string;
 }
 
 const DEFAULT_PORT = 8080;
@@ -33,9 +35,11 @@ function nonEmpty(value: string | undefined): string | undefined {
 
 export function parseConfig(env: Env): BackendConfig {
   const gameDistDir = nonEmpty(env["GAME_DIST_DIR"]);
+  const controllerDistDir = nonEmpty(env["CONTROLLER_DIST_DIR"]);
   return {
     port: parsePort(env["PORT"]),
     host: nonEmpty(env["HOST"]) ?? DEFAULT_HOST,
     ...(gameDistDir !== undefined ? { gameDistDir } : {}),
+    ...(controllerDistDir !== undefined ? { controllerDistDir } : {}),
   };
 }

@@ -66,3 +66,14 @@ export function markDisconnected(room: Room, slot: Slot): void {
 export function lobbySnapshot(room: Room): Player[] {
   return [...room.players].sort((a, b) => a.slot - b.slot);
 }
+
+// Marks the player on this slot as connected again.
+export function markConnected(room: Room, slot: Slot): Player | undefined {
+  const index = room.players.findIndex((player) => player.slot === slot);
+  if (index < 0) {
+    return undefined;
+  }
+  const player: Player = { ...(room.players[index] as Player), connected: true };
+  room.players[index] = player;
+  return player;
+}

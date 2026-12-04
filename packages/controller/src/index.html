@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+    <title>Bomberman Controller</title>
+    <style>
+      html, body { margin: 0; height: 100%; font-family: sans-serif; touch-action: manipulation; }
+      body { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+      #app { box-sizing: border-box; min-height: 100%; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+      button, input { font-size: 1.2rem; padding: 12px; }
+      .pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; touch-action: none; }
+      .pad button { min-height: 72px; touch-action: none; }
+      .up { grid-column: 2; grid-row: 1; }
+      .left { grid-column: 1; grid-row: 2; }
+      .right { grid-column: 3; grid-row: 2; }
+      .down { grid-column: 2; grid-row: 3; }
+      .bomb { min-height: 96px; touch-action: none; }
+      .swatch { height: 48px; border-radius: 8px; }
+      [role="alert"] { color: darkred; font-weight: bold; }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

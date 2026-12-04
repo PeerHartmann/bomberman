@@ -17,6 +17,8 @@ export { validateRoomSettings } from "./settings.js";
 export type { RoomSettings, SettingsField, SettingsReason, SettingsReasonCode, SettingsResult } from "./settings.js";
 export { RoomStore } from "./rooms.js";
 export type { Room, RoomStoreOptions } from "./rooms.js";
+export { MAX_PENDING_BOMBS } from "./input.js";
+export type { Direction, PlayerInput } from "./input.js";
 export { MAX_PLAYERS, NAME_MAX_LENGTH } from "./lobby.js";
 export type { Player, PlayerColor, Slot } from "./lobby.js";
 export { handleClientMessage, newConnection, releaseConnection } from "./handler.js";
