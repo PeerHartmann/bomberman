@@ -23,11 +23,12 @@ Neben dem WebSocket beantwortet der Server HTTP-Anfragen. Die Adressen sind fest
 | `GET`, `HEAD` | `/health` | `200`, `application/json`: `{"service":"bomberman","status":"ok"}`. Das Feld `service` unterscheidet das Spiel von anderen Diensten auf demselben Port. |
 | `GET`, `HEAD` | `/` | `index.html` der Spieloberfläche. Nur wenn ein Verzeichnis für die Spieloberfläche konfiguriert ist (Abschnitt 7). |
 | `GET`, `HEAD` | `/<datei>` | Datei aus diesem Verzeichnis, Content-Type nach Dateiendung. |
-| andere Methoden | statische Pfade und `/health` | `405`. |
+| `GET`, `HEAD` | `/controller/`, `/controller/<datei>` | `index.html` bzw. Datei des Controllers. Nur wenn ein Verzeichnis für den Controller konfiguriert ist (Abschnitt 7, Story 04). Sonst `404`. |
+| andere Methoden | statische Pfade (auch `/controller/…`) und `/health` | `405`. |
 | Upgrade | `/ws` | WebSocket, wie oben beschrieben. |
 | alle übrigen | | `404`. |
 
-Pfade außerhalb des Verzeichnisses werden nie beantwortet, auch nicht bei kodierten Trennzeichen oder `..`.
+Pfade außerhalb des jeweiligen Verzeichnisses werden nie beantwortet, auch nicht bei kodierten Trennzeichen oder `..`. Dateien der Spieloberfläche erscheinen nie unter `/controller/` und umgekehrt.
 
 ### Einrichtung (Story 01)
 
@@ -63,18 +64,23 @@ Gründe (`reasons[].code`), `field` ist `levelId`, `itemCount` oder `itemTypeIds
 
 | Typ | Payload | Bedeutung |
 |---|---|---|
-| `room.join` | `{ roomCode: string, name: string }` | Tritt dem Raum mit diesem Code bei. |
+| `room.join` | `{ roomCode: string, name?: string, token?: string }` | Ohne `token`: neuer Beitritt, `name` ist Pflicht. Mit `token`: Wiederbeitritt auf den Slot des Tokens, `name` wird ignoriert (Story 04). |
+| `input.dir` | `{ dir: "up" \| "down" \| "left" \| "right" \| null }` | Aktuelle Richtung, `null` heißt stehen bleiben (Story 04). Keine Antwort bei Erfolg. |
+| `input.bomb` | – | Eine Bombe legen (Story 04). Keine Antwort bei Erfolg. |
 
 **Backend → Controller**
 
 | Typ | Payload | Bedeutung |
 |---|---|---|
-| `room.joined` | `{ slot: number, name: string, color: PlayerColor }` | Beitritt bestätigt. `name` ist getrimmt. |
+| `room.joined` | `{ slot: number, name: string, color: PlayerColor, token: string }` | Beitritt oder Wiederbeitritt bestätigt. `name` ist getrimmt. `token` ist das Session-Token (32 Hex-Zeichen). Beim Wiederbeitritt kommen Slot, Name, Farbe und Token unverändert zurück. |
 | `error` | `{ code: "room.unknown" }` | Kein Raum mit diesem Code. |
 | `error` | `{ code: "name.invalid" }` | Name nach dem Trimmen leer oder länger als 20 Zeichen. |
 | `error` | `{ code: "room.full" }` | Alle 4 Slots sind belegt. |
 | `error` | `{ code: "connection.role-taken" }` | Die Verbindung hat schon eine Rolle (Display oder Controller). |
 | `error` | `{ code: "message.invalid" }` | Falsche Form, zum Beispiel `roomCode` als Zahl. |
+| `error` | `{ code: "session.invalid" }` | Token unbekannt, leer oder aus einem anderen Raum. Es entsteht nie ein neuer Slot (Story 04). |
+| `error` | `{ code: "session.replaced" }` | Unaufgefordert an die alte Verbindung, wenn eine neue Verbindung dasselbe Token nutzt. Die alte hat danach keine Rolle mehr (Story 04). |
+| `error` | `{ code: "input.not-joined" }` | `input.*` von einer Verbindung, die kein Controller ist (Story 04). |
 
 Controller erhalten nie `lobby.updated`.
 
@@ -88,7 +94,7 @@ Typen: `PlayerColor = { id: "red" | "blue" | "green" | "yellow", name: string, h
 
 Die Lobby-Nachrichten gehen nur über die Verbindung, die den Raum angelegt hat (Display) bzw. über die Verbindung, die beigetreten ist (Controller).
 
-Reihenfolge der Prüfungen bei `room.join`: Form, Verbindungsrolle, Raum, Name, freier Slot. Die erste fehlschlagende Prüfung antwortet, der Zustand bleibt unverändert.
+Reihenfolge der Prüfungen bei `room.join`: Form (`name` ist ohne `token` Pflicht), Verbindungsrolle, Raum, dann mit Token das Token (Wiederbeitritt), ohne Token Name und freier Slot. Die erste fehlschlagende Prüfung antwortet, der Zustand bleibt unverändert. Bei `input.*`: Form, dann Rolle Controller. Details und Tests: `docs/specs/04-controller-beitritt.md`.
 
 ## 3. Datenmodell
 
@@ -107,7 +113,9 @@ Reihenfolge der Prüfungen bei `room.join`: Form, Verbindungsrolle, Raum, Name, 
 - `RoomSettings`: `{ levelId: string, itemCount: number, itemTypeIds: string[] }`.
   - `itemCount` ist eine ganze Zahl.
   - `itemTypeIds` behält die Reihenfolge und enthält keine Duplikate.
-- `Room`: enthält `settings: RoomSettings` und `players: Player[]`. Die Räume liegen in `Map<roomCode, Room>`.
+- `Room`: enthält `settings: RoomSettings` und `players: Player[]`. Die Räume liegen in `Map<roomCode, Room>`. Dazu kommen Laufzeitdaten, die nicht Teil der API sind: Sitzungen (Token zu Slot), Eingabepuffer je Slot und die aktuelle Controller-Verbindung je Slot.
+- `Direction = "up" | "down" | "left" | "right"`. `PlayerInput = { dir: Direction | null, pendingBombs: number }` je Slot, am Anfang `{ null, 0 }`. `MAX_PENDING_BOMBS = 3`, weitere Bomben werden verworfen. Der Tick verbraucht den Puffer ab Meilenstein 2.
+- Session-Token: 128 Bit kryptografisch zufällig, im Raum eindeutig, gültig solange der Raum existiert. Es steht nie in `lobby.updated` oder `room.created`.
 - `PlayerColor`: fester Katalog in Slot-Reihenfolge. Slot 0 Rot (`#E53935`), 1 Blau (`#1E88E5`), 2 Grün (`#43A047`), 3 Gelb (`#FDD835`). Produktwerte, Änderung nur im Katalog.
 - `Player`: `{ slot: 0..3, name, color, connected }`. Der Name ist getrimmt und hat 1 bis 20 Zeichen. Der Slot ist eindeutig und wird in dieser Story nie freigegeben. Die Farbe ist der Katalogeintrag des Slots.
 - `MAX_PLAYERS = 4`. Ein fünftes Handy bekommt `room.full`.
@@ -125,13 +133,15 @@ Reihenfolge der Prüfungen bei `room.join`: Form, Verbindungsrolle, Raum, Name, 
 - Der Raum ist an die Verbindung des Displays gebunden, der Display ist der Host. Das Beenden nach Timeout folgt der Root-`ARCHITECTURE.md`.
 - Jede Verbindung hat genau eine Rolle: Display (nach `room.create`) oder Controller (nach `room.join`). Eine zweite Anfrage für eine vergebene Rolle wird mit `connection.role-taken` abgelehnt. Ein Raum wird nie still ersetzt.
 - Beitritt: Slot ist der niedrigste freie Index, Farbe ist der Katalogeintrag des Slots.
-- Trennung eines Controllers: `connected` wird `false`, der Slot bleibt belegt. Der Display erhält sofort ein `lobby.updated`.
-- Ein erneutes `room.join` ohne Token ist ein neuer Beitritt mit neuem Slot. Der Wiederbeitritt über Token folgt in Story 04.
+- Trennung eines Controllers: `connected` wird `false`, die Richtung des Slots `null`, wartende Bomben bleiben, der Slot bleibt belegt. Der Display erhält sofort ein `lobby.updated`. Das gilt nur, wenn die schließende Verbindung die aktuelle des Slots ist.
+- Ein getrennter Slot bleibt reserviert, solange der Raum existiert. Es gibt keinen Timeout (Annahme, Story 04).
+- Ein `room.join` ohne Token ist ein neuer Beitritt mit neuem Slot. Mit Token ist es ein Wiederbeitritt: `connected` wird `true`, die Antwort ist `room.joined`, der Display erhält `lobby.updated`. Ist für den Slot noch eine andere Verbindung offen, erhält sie `session.replaced` und verliert ihre Rolle, ihr späteres Schließen ändert nichts.
+- Eingaben (`input.dir`, `input.bomb`) werden unabhängig von einer Spielphase im Puffer des Slots gespeichert. Der Display erhält dadurch keine Nachricht.
 
 ## 6. Tests
 
 - Unit (Vitest): Validierung und Katalogprüfung mit injiziertem Testkatalog.
-- Integration (Vitest): echter Server auf freiem Port mit WebSocket-Client. Prüft Nachrichten und den Speicherzustand.
+- Integration (Vitest): echter Server auf freiem Port mit WebSocket-Client. Prüft Nachrichten und den Speicherzustand, auch Wiederbeitritt, Eingabepuffer und die Auslieferung unter `/controller/` (Spec 04).
 - Die Testfixtures sind Testwerte und keine Produktwerte. Die Items in Schritt 1 sind offen.
 
 ## 7. Auslieferung und Start (Story 05)
@@ -140,10 +150,11 @@ Reihenfolge der Prüfungen bei `room.join`: Form, Verbindungsrolle, Raum, Name, 
 - `PORT`: Port, Standard 8080. Ungültige Werte (keine ganze Zahl von 1 bis 65535) brechen den Start mit Fehlermeldung ab.
 - `HOST`: Schnittstelle, Standard alle Schnittstellen. Phones im selben Netz erreichen den Server so.
 - `GAME_DIST_DIR`: Verzeichnis mit der gebauten Spieloberfläche. Ohne Angabe liefert das Backend keine Spieloberfläche aus und antwortet unter `/` mit 404. Ist das Verzeichnis gesetzt, aber ohne `index.html`, bricht der Start ab.
+- `CONTROLLER_DIST_DIR` (Story 04): Verzeichnis mit dem gebauten Controller, ausgeliefert unter `/controller/`. Ohne Angabe antwortet `/controller/` mit 404. Gesetzt ohne `index.html` bricht der Start ab.
 
 **Auslieferung**
 - Die Spieloberfläche liegt im Container unter `/`. Das Backend liefert sie aus. Die Spieloberfläche verbindet sich mit `/ws` auf derselben Adresse.
-- Der Controller hat in dieser Version keine Auslieferung (siehe Offene Punkte).
+- Der Controller liegt unter `/controller/` und wird mit `base: "/controller/"` gebaut. Er verbindet sich mit `/ws` auf derselben Adresse. Ob das Container-Image ihn enthält, ist offen (Offene Punkte).
 
 **Lebenszyklus**
 - Bei `SIGTERM` oder `SIGINT` schließt das Backend den HTTP-Server und alle WebSocket-Verbindungen und beendet sich mit Exit 0. Ohne diesen Handler würde ein Container-Stopp nach dem Timeout hart beendet.
@@ -164,9 +175,10 @@ Reihenfolge der Prüfungen bei `room.join`: Form, Verbindungsrolle, Raum, Name, 
 
 ## Offene Punkte
 
-- Controller-Auslieferung unter `/controller/`: offen (Story 04, Konflikt 1 in `docs/specs/05-spiel-im-container-starten.md`).
+- Controller im Container-Image: Das Backend liefert den Controller mit `CONTROLLER_DIST_DIR` aus. `container/` muss Build und Variable noch ergänzen und ist für keine Rolle schreibbar (`docs/specs/04-controller-beitritt.md`, Konflikt 1).
 - Item-Katalog Schritt 1 und Grenzen der Itemanzahl (Produktwerte). Siehe `docs/specs/01-spiel-einrichten.md`, Abschnitt 7.
-- Wiederbeitritt über Session-Token und Slot-Freigabe nach Trennung: Story 04. Bis dahin belegt ein getrenntes Handy den Slot.
+- Dauer der Slot-Reservierung: Angenommen bis zum Raumende, ohne Timeout. Bestätigung offen (`docs/specs/04-controller-beitritt.md`, offene Frage 1).
+- Startsignal an den Controller und Verhalten von Eingaben vor dem Spielstart: Story 03.
 - Mindestzahl 2 Spieler und Start der Lobby: Story 03.
 - Produktwerte der Farben: Vorschlag, Freigabe offen.
 - Keine automatische Prüfung, dass die Typen des Game-Pakets zur API passen. Das bleibt bis zu einer Entscheidung über Vertragstests offen.

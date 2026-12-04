@@ -24,6 +24,6 @@ pakete: [backend, controller]
 ## Workflow
 
 - [x] entwurf: freigegeben
-- [ ] spezifikation: offen
+- [x] spezifikation: freigegeben
 - [ ] test: offen
 - [ ] implementierung: offen

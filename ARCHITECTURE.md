@@ -33,8 +33,9 @@ Ein Bomberman-artiges Multiplayer-Spiel für 2–4 Spieler. Das Spiel läuft auf
    - Spricht ausschließlich die API des Backends.
 
 2. **Controller-Paket** (Handy-Webseite, mobile-first)
-   - Beitritt über QR-URL `/controller/#<ROOMCODE>`, eine statische SPA (siehe `packages/controller/ARCHITECTURE.md`).
-   - Name eingeben. Die Farbe vergibt das Backend beim Beitritt (Story 02). D-Pad (oder Joystick) und Bombenknopf.
+   - Beitritt über QR-URL `/controller/#<ROOMCODE>` (vier Ziffern), eine statische SPA (siehe `packages/controller/ARCHITECTURE.md`).
+   - Name eingeben. Die Farbe vergibt das Backend beim Beitritt (Story 02). D-Pad (oder Joystick) und Bombenknopf (Story 04).
+   - Verbindet sich nach Sperren oder App-Wechsel automatisch mit dem gespeicherten Token wieder mit seinem Slot.
    - Wake Lock gegen Display-Abschaltung.
    - Sendet Eingaben (Intents) und Verwaltungsnachrichten (Join, Session-Token), empfängt nur Verwaltungsnachrichten.
    - Erhält keinen Spielzustand und keine Spielevents. Vibration ist daher in Schritt 1 nicht vorgesehen.
@@ -58,12 +59,12 @@ Ein Bomberman-artiges Multiplayer-Spiel für 2–4 Spieler. Das Spiel läuft auf
 - **Räume.** Vierstelliger Raumcode plus QR-Code. Der Display ist der Host.
 - **Slots und Farben.** Das Backend vergibt beim Beitritt den Slot (0–3) und die Farbe. Der Spieler wählt nur den Namen. Die Lobby erhält nach jeder Änderung die vollständige Spielerliste (Story 02). Ein getrennter Spieler behält seinen Slot.
 - **Einstellungen im Backend.** Level, Anzahl und Arten der Items kommen aus dem Katalog des Backends. Der Display zeigt sie an und schickt sie beim Anlegen des Raums zurück. Validiert wird im Backend (Story 01, siehe `docs/specs/01-spiel-einrichten.md`).
-- **Reconnect.** Der Server vergibt beim Join ein Session-Token, der Controller speichert es in `localStorage`. Handy-Browser werden oft gewechselt oder gesperrt, daher muss ein Wiederbeitritt möglich sein.
+- **Reconnect.** Der Server vergibt beim Join ein Session-Token, der Controller speichert es in `localStorage`. Handy-Browser werden oft gewechselt oder gesperrt, daher muss ein Wiederbeitritt möglich sein. Der Wiederbeitritt ist ein `room.join` mit Token. Ein getrennter Slot bleibt reserviert, solange der Raum existiert (Annahme, Story 04). Eine zweite Verbindung mit demselben Token ersetzt die erste. Ein ungültiges Token führt nie zu einem neuen Slot. Siehe `docs/specs/04-controller-beitritt.md`.
 - **Verwaltungsnachrichten in beide Richtungen.** Join-Bestätigung, Slot-Zuweisung, Session-Token, Fehler (falscher Raumcode, voller Raum). Spielzustand und Spielevents gehen nie an Controller. Diese Trennung wird im Shared-Paket typisiert.
 - **Latenz.** Eingaben als kompakte Nachrichten, nur bei Änderung senden. Ziel: unter 100 ms.
 - **Disconnects.** Rejoin über Token. Bricht der Display ab, wird der Raum nach einem Timeout beendet.
 - **HTTPS ist Pflicht.** Wake Lock, Vibration und Sicherheit erfordern TLS. Hosting z. B. auf Fly.io oder Render. Zum lokalen Testen am Handy: Vite plus Tunnel (z. B. cloudflared).
-- **Ein Deployment.** Der Backend-Server liefert die gebauten Frontends statisch aus (`/` für das Game-Paket, `/controller/` für den Controller) und stellt den WebSocket-Endpunkt bereit. Im lokalen Container laufen beide auf Port 8080. Der Controller ist dort noch nicht enthalten (Story 05, Abschnitt 7).
+- **Ein Deployment.** Der Backend-Server liefert die gebauten Frontends statisch aus (`/` für das Game-Paket, `/controller/` für den Controller) und stellt den WebSocket-Endpunkt bereit. Im lokalen Container laufen beide auf Port 8080. Der Controller ist im Backend ausgelieferbar (`CONTROLLER_DIST_DIR`), im Container-Image aber erst, wenn `container/` angepasst ist (Story 04, Konflikt 1).
 
 ## Geplante Projektstruktur
 
@@ -111,7 +112,7 @@ Das Spiel läuft lokal in einem Container. Der Rechner braucht Docker oder Podma
 | Spieloberfläche | `http://localhost:8080/` |
 | Backend-Status | `http://localhost:8080/health` |
 | WebSocket des Backends | `ws://localhost:8080/ws` (technisch, nicht als Browser-Ziel gedacht) |
-| Controller | `http://localhost:8080/controller/`. In dieser Version nicht enthalten. |
+| Controller | `http://localhost:8080/controller/`. Im Image erst nach Anpassung von `container/` enthalten (Story 04). |
 
 **Verhalten für Nutzer**
 - Der Spielzustand liegt nur im Speicher des Containers. Stopp und Start verwerfen ihn. Es müssen keine Dateien und Container von Hand gelöscht werden.
